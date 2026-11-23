@@ -27,9 +27,197 @@
   }
   function isCiro(m) { return m === 'soFc' || m === 'siFc'; }
 
+  // ---- shared multi dropdown ----
+  function wireMultiDd(wrapId, triggerId, panelId, summaryId, updateSummary) {
+    var wrap = document.getElementById(wrapId);
+    var trigger = document.getElementById(triggerId);
+    var panel = document.getElementById(panelId);
+    if (!wrap || !trigger || !panel) return { setOpen: function () {}, wrap: null, panel: null };
+
+    function setOpen(open) {
+      wrap.classList.toggle('open', open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) panel.removeAttribute('hidden');
+      else panel.setAttribute('hidden', '');
+    }
+
+    trigger.addEventListener('click', function (e) {
+      e.preventDefault();
+      setOpen(!wrap.classList.contains('open'));
+    });
+    panel.addEventListener('change', updateSummary);
+    document.addEventListener('click', function (e) {
+      if (!wrap.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') setOpen(false);
+    });
+    updateSummary();
+    return { setOpen: setOpen, wrap: wrap, panel: panel };
+  }
+
+  var bayiSummary = document.getElementById('bayi-summary');
+  function updateBayiSummary() {
+    var labels = Array.prototype.slice.call(form.querySelectorAll('input[name="bayi"]:checked')).map(function (el) {
+      return el.parentNode.textContent.trim();
+    });
+    if (!labels.length) bayiSummary.textContent = 'Bayi seçin';
+    else if (labels.length <= 2) bayiSummary.textContent = labels.join(', ');
+    else bayiSummary.textContent = labels.length + ' bayi seçili';
+  }
+  var bayiDd = wireMultiDd('bayi-multi', 'bayi-trigger', 'bayi-panel', 'bayi-summary', updateBayiSummary);
+
+  // ---- dönem (2026/2027 → 2027/2028 …) ----
+  var donemSelect = document.getElementById('donem-select');
+  var donemNext = document.getElementById('donem-next');
+  var labelSo = document.getElementById('label-so');
+  var labelSi = document.getElementById('label-si');
+
+  function parseDonem(v) {
+    var p = String(v || '2026/2027').split('/');
+    var base = Number(p[0]) || 2026;
+    var forecast = Number(p[1]) || (base + 1);
+    return { baseYear: base, forecastYear: forecast, priorYear: base - 1, value: base + '/' + forecast };
+  }
+
+  function ensureDonemOption(value) {
+    if (!donemSelect) return;
+    var exists = Array.prototype.some.call(donemSelect.options, function (o) { return o.value === value; });
+    if (!exists) {
+      var opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = value;
+      donemSelect.appendChild(opt);
+    }
+  }
+
+  function seedDonemOptions() {
+    if (!donemSelect) return;
+    donemSelect.innerHTML = '';
+    for (var y = 2025; y <= 2032; y++) ensureDonemOption(y + '/' + (y + 1));
+    donemSelect.value = '2026/2027';
+  }
+
+  function currentDonem() { return parseDonem(donemSelect && donemSelect.value); }
+
+  function updateFileYearLabels() {
+    var d = currentDonem();
+    if (labelSo) labelSo.childNodes[0].textContent = 'SO ' + d.baseYear + ' ';
+    if (labelSi) labelSi.childNodes[0].textContent = 'SI ' + d.baseYear + ' ';
+  }
+
+  // ---- çalışma ayları (max 4) ----
+  var MONTH_MAX = 4;
+  var monthPanel = document.getElementById('month-panel');
+  var monthSummary = document.getElementById('month-summary');
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function ymLabel(y, m) { return y + ' - ' + pad2(m); }
+  function ymValue(y, m) { return y + '-' + pad2(m); }
+
+  function rebuildWorkMonths(keepSelected) {
+    if (!monthPanel) return;
+    var d = currentDonem();
+    var keep = {};
+    if (keepSelected) {
+      selectedWorkMonths().forEach(function (v) { keep[v] = true; });
+    } else {
+      // varsayılan: baz yılın Kasım’ı
+      keep[ymValue(d.baseYear, 11)] = true;
+    }
+    var html = '';
+    [d.baseYear, d.forecastYear].forEach(function (y) {
+      for (var m = 1; m <= 12; m++) {
+        var val = ymValue(y, m);
+        var checked = keep[val] ? ' checked' : '';
+        html += '<label class="multi-opt"><input type="checkbox" name="workMonth" value="' + val + '"' + checked + ' /> ' +
+          ymLabel(y, m) + '</label>';
+      }
+    });
+    monthPanel.innerHTML = html;
+    updateMonthSummary();
+  }
+
+  function selectedWorkMonths() {
+    return Array.prototype.slice.call(form.querySelectorAll('input[name="workMonth"]:checked')).map(function (el) {
+      return el.value;
+    }).sort();
+  }
+
+  function updateMonthSummary() {
+    var vals = selectedWorkMonths();
+    if (!vals.length) monthSummary.textContent = 'Ay seçin';
+    else if (vals.length <= 2) {
+      monthSummary.textContent = vals.map(function (v) {
+        var p = v.split('-');
+        return ymLabel(p[0], Number(p[1]));
+      }).join(', ');
+    } else monthSummary.textContent = vals.length + ' ay seçili';
+
+    var atMax = vals.length >= MONTH_MAX;
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="workMonth"]'), function (el) {
+      var lab = el.parentNode;
+      if (!el.checked && atMax) {
+        el.disabled = true;
+        lab.classList.add('disabled');
+      } else {
+        el.disabled = false;
+        lab.classList.remove('disabled');
+      }
+    });
+  }
+
+  seedDonemOptions();
+  rebuildWorkMonths(false);
+  updateFileYearLabels();
+
+  if (donemSelect) {
+    donemSelect.addEventListener('change', function () {
+      rebuildWorkMonths(false);
+      updateFileYearLabels();
+    });
+  }
+  if (donemNext) {
+    donemNext.addEventListener('click', function () {
+      var d = currentDonem();
+      var next = (d.baseYear + 1) + '/' + (d.forecastYear + 1);
+      ensureDonemOption(next);
+      donemSelect.value = next;
+      rebuildWorkMonths(false);
+      updateFileYearLabels();
+    });
+  }
+
+  var monthDd = wireMultiDd('month-multi', 'month-trigger', 'month-panel', 'month-summary', updateMonthSummary);
+  if (monthPanel) {
+    monthPanel.addEventListener('change', function (e) {
+      if (!e.target || e.target.name !== 'workMonth') return;
+      if (e.target.checked && selectedWorkMonths().length > MONTH_MAX) {
+        e.target.checked = false;
+      }
+      updateMonthSummary();
+    });
+  }
+
   // ---- data fetch ----
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
+    var bayiChecks = form.querySelectorAll('input[name="bayi"]:checked');
+    if (!bayiChecks.length) {
+      statusEl.textContent = 'En az bir bayi seçin';
+      if (bayiDd.setOpen) bayiDd.setOpen(true);
+      return;
+    }
+    var months = selectedWorkMonths();
+    if (!months.length) {
+      statusEl.textContent = 'En az bir çalışma ayı seçin';
+      if (monthDd.setOpen) monthDd.setOpen(true);
+      return;
+    }
+    if (months.length > MONTH_MAX) {
+      statusEl.textContent = 'En fazla ' + MONTH_MAX + ' ay seçebilirsiniz';
+      return;
+    }
     btn.disabled = true;
     statusEl.textContent = 'Hesaplanıyor…';
     resultEl.classList.add('hidden');
@@ -69,10 +257,16 @@
     var s = state.summary || {};
     var chips = [
       ['Marka', s.brand],
+      ['Dönem', s.donem || '-'],
       ['Katalog SKU', nf(s.catalog)],
       ['Bayi', (s.bayiler || []).length],
       ['Lansman SKU', nf(s.lansmanSku)],
-      ['Çalışma ayı', s.asOfMonth ? AYLAR[s.asOfMonth - 1] : '-'],
+      ['Çalışma ayları', (s.workMonths && s.workMonths.length)
+        ? s.workMonths.map(function (v) {
+            var p = String(v).split('-');
+            return p[0] + ' - ' + p[1];
+          }).join(', ')
+        : (s.asOfMonth ? AYLAR[s.asOfMonth - 1] : '-')],
       ['Index YTD', s.ytdEndMonth ? ('→ ' + AYLAR[s.ytdEndMonth - 1]) : '-'],
       ['Ocak SO', nf(s.totalOcakSellOutUnit) + ' ad'],
       ['Ocak SI', nf(s.totalOcakSellInUnit) + ' ad']

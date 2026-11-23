@@ -36,7 +36,7 @@ function mapCatalog(rows) {
       whs2026: toNumber(pick(r, ['2026 whs', 'whs 2026', 'whs', 'tsf', 'toptan'])),
       exwork: toNumber(pick(r, ['exwork']))
     };
-  }).filter((p) => p.referans1 || p.barkod1 || p.urun);
+  }).filter((p) => p.referans1 || p.barkod1);
 }
 
 function mapIndex(rows, adetKeyAliases) {
@@ -125,6 +125,49 @@ function mapSipOzet(rows) {
   })).filter((x) => x.referans || x.urunAdi);
 }
 
+function catalogFromIndex(indexRows = []) {
+  const byKey = new Map();
+  for (const r of indexRows) {
+    const key = r.referans || r.barkod;
+    if (!key || byKey.has(key)) continue;
+    byKey.set(key, {
+      id: byKey.size + 1,
+      durum: 'AKTİF',
+      lansmanTarihi: '',
+      aks: '',
+      commLine: '',
+      productHierarchy: '',
+      urun: key,
+      cinsiyet: '',
+      barkod1: r.barkod || '',
+      referans1: r.referans || '',
+      barkod2: '',
+      referans2: '',
+      bayiDurum: '',
+      abc: '',
+      psf2026: 0,
+      whs2026: 0,
+      exwork: 0
+    });
+  }
+  return Array.from(byKey.values());
+}
+
+function salesFromIndex(indexRows = []) {
+  return (indexRows || [])
+    .filter((r) => r.yil && r.aySira && (r.referans || r.barkod))
+    .map((r) => ({
+      bayi: r.bayi || '',
+      referans: r.referans || '',
+      barkod: r.barkod || '',
+      adet: r.adet || 0,
+      ciro: 0,
+      aySira: r.aySira,
+      yil: r.yil,
+      marka: r.marka || ''
+    }));
+}
+
 /**
  * @param {object} files - { catalog, indexData, indexDataSi, so2026, si2026, noktalar, lansman, stok, sipOzet }
  */
@@ -151,12 +194,26 @@ async function parseAllInputs(files = {}) {
     loadTable(files.sipOzet)
   ]);
 
+  let catalog = mapCatalog(catalogRaw);
+  const indexData = mapIndex(indexRaw, ['so adet', 'adet', 'g']);
+  const indexDataSi = mapIndex(indexSiRaw, ['si adet', 'adet', 'g']);
+  let so2026 = mapSales(soRaw, 'SO');
+  let si2026 = mapSales(siRaw, 'SI');
+
+  // TOTAL sheet / boş katalog → index’ten ürün listesi
+  if (!catalog.length && (indexData.length || indexDataSi.length)) {
+    catalog = catalogFromIndex([...indexData, ...indexDataSi]);
+  }
+  // SO/SI ham veri yoksa veya çok cılızsa index satırlarını actual olarak kullan
+  if (so2026.length < 20 && indexData.length) so2026 = salesFromIndex(indexData);
+  if (si2026.length < 20 && indexDataSi.length) si2026 = salesFromIndex(indexDataSi);
+
   return {
-    catalog: mapCatalog(catalogRaw),
-    indexData: mapIndex(indexRaw, ['so adet', 'adet', 'g']),
-    indexDataSi: mapIndex(indexSiRaw, ['si adet', 'adet', 'g']),
-    so2026: mapSales(soRaw, 'SO'),
-    si2026: mapSales(siRaw, 'SI'),
+    catalog,
+    indexData,
+    indexDataSi,
+    so2026,
+    si2026,
     noktalar: mapNoktalar(noktaRaw),
     lansman: mapLansman(lansmanRaw),
     stok: mapStok(stokRaw),

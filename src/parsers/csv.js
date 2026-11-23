@@ -51,8 +51,25 @@ function normalizeHeader(h) {
     .replace(/\s+/g, ' ');
 }
 
+function headerScore(colsNormalized) {
+  const joined = colsNormalized.join(' | ');
+  let score = 0;
+  const markers = [
+    'durum', 'urun', 'barkod', 'referans', 'bayi', 'yil', 'ay sira', 'adet',
+    'marka', 'ciro', 'stok kodu', 'net miktar', 'lansman', 'psf', 'whs'
+  ];
+  for (const m of markers) {
+    if (joined.includes(m)) score += m.length >= 5 ? 3 : 2;
+  }
+  // tamamen boş / sayısal satırları ele
+  const nonempty = colsNormalized.filter((c) => c && !/^\d+([.,]\d+)?$/.test(c));
+  if (nonempty.length < 3) score = 0;
+  return score;
+}
+
 /**
  * CSV dosyasını obje dizisine çevirir.
+ * Şablon TOTAL gibi dosyalarda başlık ilk satırda olmayabilir — ilk ~40 satırda arar.
  * @param {string} filePath
  * @param {object} [opts]
  * @returns {object[]}
@@ -62,12 +79,27 @@ function readCsv(filePath, opts = {}) {
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length);
   if (!lines.length) return [];
   const delimiter = opts.delimiter || detectDelimiter(lines[0]);
-  const headers = parseCsvLine(lines[0], delimiter).map(normalizeHeader);
+
+  let headerIdx = 0;
+  let best = -1;
+  const scan = Math.min(lines.length, opts.headerScanRows || 40);
+  for (let i = 0; i < scan; i++) {
+    const cols = parseCsvLine(lines[i], delimiter).map(normalizeHeader);
+    const sc = headerScore(cols);
+    if (sc > best) {
+      best = sc;
+      headerIdx = i;
+    }
+  }
+  if (best < 4) headerIdx = 0;
+
+  const headers = parseCsvLine(lines[headerIdx], delimiter).map(normalizeHeader);
   const rows = [];
-  for (let i = 1; i < lines.length; i++) {
+  for (let i = headerIdx + 1; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i], delimiter);
     const obj = {};
     headers.forEach((h, idx) => {
+      if (!h) return;
       obj[h] = cols[idx] != null ? String(cols[idx]).trim() : '';
     });
     rows.push(obj);
