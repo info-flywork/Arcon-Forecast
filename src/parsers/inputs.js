@@ -1,0 +1,191 @@
+'use strict';
+
+const path = require('path');
+const { readCsv, pick, toNumber, toInt } = require('./csv');
+const { readFirstSheet, readXlsxSheets } = require('./xlsx');
+
+async function loadTable(filePath) {
+  if (!filePath) return [];
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.csv' || ext === '.txt') return readCsv(filePath);
+  if (ext === '.xlsx' || ext === '.xls') return readFirstSheet(filePath);
+  throw new Error(`Desteklenmeyen dosya: ${filePath}`);
+}
+
+function mapCatalog(rows) {
+  return rows.map((r, i) => {
+    let durum = String(pick(r, ['durum', 'status']) || 'AKTİF').toUpperCase();
+    // Şablonda lansman satırları A kolonunda "L" ile işaretli
+    if (durum === 'L') durum = 'AKTİF';
+    return {
+      id: i + 1,
+      durum,
+      lansmanTarihi: pick(r, ['lansman tarihi', 'lansman_tarihi', 'lansman tarihi̇']),
+      aks: pick(r, ['aks']),
+      commLine: pick(r, ['comm line', 'comm_line']),
+      productHierarchy: pick(r, ['product hierarchy', 'hierarchy']),
+      urun: pick(r, ['ürün', 'urun', 'product', 'ürün adı', 'urun adi']),
+      cinsiyet: pick(r, ['cinsiyet', 'k, e, u', 'gender']),
+      barkod1: pick(r, ['barkod-1', 'barkod1', 'arcon barkod', 'barkod']),
+      referans1: pick(r, ['referans-1', 'referans1', 'arcon referans', 'referans']),
+      barkod2: pick(r, ['barkod-2', 'barkod2']),
+      referans2: pick(r, ['referans-2', 'referans2']),
+      bayiDurum: pick(r, ['bayi durum', 'bayi_durum', 'bayi̇ durum']),
+      abc: pick(r, ['abc', 'a,b,c']),
+      psf2026: toNumber(pick(r, ['2026 psf', 'psf 2026', 'psf', 'perakende'])),
+      whs2026: toNumber(pick(r, ['2026 whs', 'whs 2026', 'whs', 'tsf', 'toptan'])),
+      exwork: toNumber(pick(r, ['exwork']))
+    };
+  }).filter((p) => p.referans1 || p.barkod1 || p.urun);
+}
+
+function mapIndex(rows, adetKeyAliases) {
+  return rows.map((r) => ({
+    yil: toInt(pick(r, ['yıl', 'yil', 'year', 'a'])),
+    aySira: toInt(pick(r, ['ay sıra', 'ay sira', 'ay', 'month', 'b'])),
+    marka: pick(r, ['arcon marka', 'marka', 'c']),
+    bayi: String(pick(r, ['bayi', 'd']) || '').toUpperCase(),
+    barkod: pick(r, ['arcon barkod', 'barkod', 'e']),
+    referans: pick(r, ['arcon referans', 'referans', 'f']),
+    adet: toNumber(pick(r, adetKeyAliases))
+  })).filter((x) => x.yil && (x.barkod || x.referans));
+}
+
+function mapSales(rows, kind) {
+  // SO: Bayi, Referans, Barkod, Adet, Ciro, Ay Sıra, Yıl
+  // SI: C/H ÜNVANI as bayi, STOK KODU as ref, BARKODU, NET MİKTAR, NET TUTAR, AY, YIL
+  return rows.map((r) => {
+    if (kind === 'SO') {
+      return {
+        bayi: String(pick(r, ['bayi', 'a']) || '').toUpperCase(),
+        referans: pick(r, ['arcon referans', 'referans', 'c', 't']),
+        barkod: pick(r, ['arcon barkod', 'barkod', 'd']),
+        adet: toNumber(pick(r, ['adet', 'e'])),
+        ciro: toNumber(pick(r, ['ciro kdv hariç', 'ciro kdv haric', 'ciro', 'g', 'f'])),
+        aySira: toInt(pick(r, ['ay sıra', 'ay sira', 'ay', 'j'])),
+        yil: toInt(pick(r, ['yıl', 'yil', 'l'])),
+        marka: pick(r, ['arcon marka', 'marka', 'm'])
+      };
+    }
+    return {
+      bayi: String(pick(r, ['c/h ünvanı', 'c/h unvani', 'bayi', 'firma']) || '').toUpperCase(),
+      referans: pick(r, ['stok kodu', 'arcon referans', 'referans']),
+      barkod: pick(r, ['barkodu', 'arcon barkod', 'barkod']),
+      adet: toNumber(pick(r, ['net miktar', 'si adet', 'adet'])),
+      ciro: toNumber(pick(r, ['net tutar', 'ciro'])),
+      aySira: toInt(pick(r, ['ay sira', 'ay sıra', 'fatura ayı', 'ay'])),
+      yil: toInt(pick(r, ['yıl', 'yil'])),
+      marka: pick(r, ['marka', 'arcon marka'])
+    };
+  }).filter((x) => x.aySira && (x.referans || x.barkod));
+}
+
+function mapNoktalar(rows) {
+  return rows.map((r) => ({
+    bayi: String(pick(r, ['bayi', 'firma']) || '').toUpperCase(),
+    noktaSayisi: toInt(pick(r, ['nokta', 'nokta sayisi', 'nokta sayısı', 'magaza', 'mağaza', 'count'])),
+    magazaKodu: pick(r, ['magaza kod', 'mağaza kod', 'kod']),
+    magazaAdi: pick(r, ['magaza', 'mağaza', 'ad'])
+  })).filter((x) => x.bayi);
+}
+
+function mapLansman(rows) {
+  return rows.map((r) => ({
+    referans: pick(r, ['referans', 'referans-1', 'arcon referans']),
+    barkod: pick(r, ['barkod', 'barkod-1', 'arcon barkod']),
+    urun: pick(r, ['ürün', 'urun', 'product']),
+    lansmanTarihi: pick(r, ['lansman tarihi', 'lansman', 'tarih']),
+    ilkGirisAdet: toInt(pick(r, ['lansman adet', 'ilk giris', 'ilk giriş', 'adet', 'qty'])),
+    rafMin: toInt(pick(r, ['raf min', 'raf', 'min'])) || 0,
+    overrides: {} // bayi -> adet opsiyonel kolonlar
+  })).filter((x) => x.referans || x.barkod);
+}
+
+function mapStok(rows) {
+  return rows.map((r) => ({
+    referans: pick(r, ['referans', 'stok kodu', 'arcon referans']),
+    barkod: pick(r, ['barkod', 'arcon barkod']),
+    depoStok: toNumber(pick(r, ['depo stok', 'stok', 'adet', 'qty'])),
+    yoldaki: toNumber(pick(r, ['yoldaki', 'gelen', 'transit'])),
+    testerStok: toNumber(pick(r, ['tester stok', 'tester']))
+  })).filter((x) => x.referans || x.barkod);
+}
+
+function mapSipOzet(rows) {
+  return rows.map((r) => ({
+    faturaAy: pick(r, ['faturalama ayı', 'faturalama ayi', 'ay', 'a']),
+    ocd: pick(r, ['ocd', 'b']),
+    referans: pick(r, ['referans', 'c']),
+    barkod: pick(r, ['barkod', 'd']),
+    urunAdi: pick(r, ['ürün adı', 'urun adi', 'ürün', 'e']),
+    sektor: pick(r, ['sektör', 'sektor', 'f']),
+    sektor1: pick(r, ['sektör1', 'sektor1', 'g']),
+    exwork: toNumber(pick(r, ['exwork', 'h'])),
+    adet: toInt(pick(r, ['adet', 'i']))
+  })).filter((x) => x.referans || x.urunAdi);
+}
+
+/**
+ * @param {object} files - { catalog, indexData, indexDataSi, so2026, si2026, noktalar, lansman, stok, sipOzet }
+ */
+async function parseAllInputs(files = {}) {
+  const [
+    catalogRaw,
+    indexRaw,
+    indexSiRaw,
+    soRaw,
+    siRaw,
+    noktaRaw,
+    lansmanRaw,
+    stokRaw,
+    sipOzetRaw
+  ] = await Promise.all([
+    loadTable(files.catalog),
+    loadTable(files.indexData),
+    loadTable(files.indexDataSi),
+    loadTable(files.so2026),
+    loadTable(files.si2026),
+    loadTable(files.noktalar),
+    loadTable(files.lansman),
+    loadTable(files.stok),
+    loadTable(files.sipOzet)
+  ]);
+
+  return {
+    catalog: mapCatalog(catalogRaw),
+    indexData: mapIndex(indexRaw, ['so adet', 'adet', 'g']),
+    indexDataSi: mapIndex(indexSiRaw, ['si adet', 'adet', 'g']),
+    so2026: mapSales(soRaw, 'SO'),
+    si2026: mapSales(siRaw, 'SI'),
+    noktalar: mapNoktalar(noktaRaw),
+    lansman: mapLansman(lansmanRaw),
+    stok: mapStok(stokRaw),
+    sipOzet: mapSipOzet(sipOzetRaw)
+  };
+}
+
+/** Şablon xlsx içinden örnek girdileri çıkarır */
+async function extractFromTemplate(templatePath) {
+  const sheets = await readXlsxSheets(templatePath, [
+    'INDEX DATA',
+    'INDEX DATA SI',
+    'SO 2026',
+    'SI 2026',
+    'BEYMEN',
+    'SİP. ÖZET'
+  ]);
+  return sheets;
+}
+
+module.exports = {
+  loadTable,
+  parseAllInputs,
+  mapCatalog,
+  mapIndex,
+  mapSales,
+  mapNoktalar,
+  mapLansman,
+  mapStok,
+  mapSipOzet,
+  extractFromTemplate
+};

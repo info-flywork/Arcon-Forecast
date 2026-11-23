@@ -1,0 +1,400 @@
+[00:00:16] Marka dosyası ne demek bir katalog dosyası yani benim.
+[00:00:35] Biraz böyle katalog formatında.
+[00:00:39] Kadın erkek cinsiyeti var, barkodu var, referansı var. Bir de ABC var bunları biz.
+[00:00:44] Arkadaşlarla çalışırken dolduracağız. ABC dediğimiz bizim ürünün sahadaki.
+[00:00:51] Satış statüsü işte atıyorum, şey vardır bir paretoyu biliyor musunuz
+[00:01:28] birden fazla referansımız var ya da işte ne var bayi durumu olabiliyor.
+[00:01:43] Bayi durumu diye bir alanımız var.
+[00:01:46] Şimdi ben ne yapıyorum? Şimdi her bir bayi için benim yönetimin
+[00:01:51] istediği benden her bir bayi için bir forkes çalışması,
+[00:02:03] Bayi bayi çalıştığımız için burada bayi bayi şiddetleri göreceksiniz.
+[00:02:07] Her bir bayi için bu shiftlerin hepsi ortak. Bu arada sadece.
+[00:02:24] Katalog şehitimiz şimdi biz burada ne yapıyoruz öncelikle.
+[00:02:42] Benim katalog ürünlerimde şu anda ürünlerimin toptan satış fiyatı ve
+[00:02:54] Genelde biz ortalamada yılda 2 defa zam uyguladığımızı düşündüğümüzde.
+[00:02:58] Atıyorum. Şubatta şu bu tamamen bir plan çünkü zam
+[00:03:07] Firmada ürünlere zam yapabiliyor, oradan da bir zam alabiliyoruz.
+[00:03:11] Ortalama bir zam yapıyoruz.
+[00:03:16] Temmuz ayında da %3 zam yaparsam toptan perakende satış fiyatım ve toptan satış
+[00:03:56] Yani ben bayilere 2. 027 yılının Haziran ayında.
+[00:04:01] Raflara konacak anlamına geliyor lansman tarihi.
+[00:04:08] Fiyatlara lansman ürünlerinde genelde yurt dışında fiyatları çok belli olmuyor.
+[00:04:29] Bir SRP sini söylüyorlar.
+[00:04:32] Işte bunu manuel mi giriyorsunuz? Yeldan manuel giriyorsunuz değil mi?
+[00:04:35] Manuel giriyorsunuz bunu?
+[00:04:36] Tabii tabii bunların hepsini ben excel'de manuel yürütüyorum.
+[00:04:40] Normalde ben bunu daha önceki firmalarında yer pist sistemiyle hepsini
+[00:04:48] bir exelde manuel tutuyoruz. Ben bunların hepsini kapanıp bütün
+[00:05:10] Lansman şehitim var lansman şatim de yine aynı şekilde bir katalog ürünüm var ama
+[00:05:16] ben burada lansman ürünlerime.
+[00:05:23] Ben bu üründen ne kadar getiriyorum? Ilk giriş adetim benim 90 adet bizim
+[00:05:29] şirketin stratejisi bu. Şu giren her lansman ürününün yüzde
+[00:05:37] Yani 90 adet bana geldiği haziran'da benim bunu 72 adetini bayilere dağıtmam
+[00:05:49] Ne yapmış mesela uğur demiş ki ben beymen'de kaç noktadayım?
+[00:05:53] Noktalarımı da burada belirttim. Beymen'de şu anda ben 6 noktadayım.
+[00:05:59] 7 noktada açılış planlıyorum 13 nokta olacağım diyor ama bu açılışları tabi
+[00:06:12] Şu anda toplamda 6 nokta için diyor ki ben 24 adet yani her bir mağazaya 4 adet.
+[00:06:19] Raf adeti koyacağım ve ben bayiye diyeceğim ki sen benden 24 adet almak
+[00:06:40] Normalde hiçbir bayide bir depo tutmazlar.
+[00:06:51] Rafta yurt dışı şunu söylüyor diyor ki, lansman dürünün benim göz hizasında
+[00:07:02] yani bayinin bundan minimumda belirlediği yurt dışının belirlediği minimum adette
+[00:07:24] Geldim community'ye community'de zaten burada kaç noktadayız?
+[00:07:28] 2 noktadayız online ve galataport'tayız.
+[00:07:31] 2 nokta için diyor ki ben diyor işte 4 adet bu üründen bulundururum gibi gibi.
+[00:07:36] Burada Sevil var, spora var ve diğer bayiler var.
+[00:07:40] Diğer bayiler dediğimiz efendim.
+[00:08:25] Sistemden yapacak.
+[00:08:28] Sistemden girecek.
+[00:08:29] Ben sisteme haziran'da bu ürün giriyor.
+[00:08:31] Siz işte kaç nokta varsa oraya ne bileyim marka müdürü şunu diyebilir,
+[00:08:36] şu ürün için rafta olma adeti minimum da 3 tür deriz.
+[00:08:40] Biz otomatik dağıta da biliriz.
+[00:08:47] bunu dağıtabilir sistem.
+[00:08:50] Süper şimdi biz mesela şu bu sistemde yani beraber ilerlemek adına soruyorum,
+[00:08:54] şimdi biz bir sistemi aştık, ürün geldi, lansman ürünü geldi. Örnek veriyorum,
+[00:09:10] Uğur bey bunları sistemden doldurdu. Tık 444 excelden değil sistemden doldurdu.
+[00:09:34] Bayi durumunda ben beymen demediğim sürece ya da Sevil demediğim sürece tüm
+[00:09:37] bayileri dağıtacak.
+[00:09:41] Zaten bulunduğu noktaları vereceğiz.
+[00:09:41] Siz bunu lansman.
+[00:09:48] Bunları da zaten sisteme gömersek.
+[00:09:54] Özcan beylerden tahmin ediyorum. O rest yapı den yeni gelen lansman
+[00:10:04] Yapıyı da kuruyorum. Yani şu anda lansman ve şey değil.
+[00:10:10] Ürünlerin hangilerinin lansman olduğu ya yeni gün olduğum yeni ürün span var.
+[00:10:18] Şu anki bizim kataloğumuzda stoğumuzda olan her ürün rpete ürünü lansman ürün
+[00:10:26] Şu an bizim sistemde.
+[00:10:27] Görmediğin ürün asla lansman ürünüdür.
+[00:10:32] Tamam, lansman ürünü yelda hanım lansman ürünü
+[00:10:49] Tamam, zafer'i otomatik olarak zaten sevİlla
+[00:10:56] Ol olur, otomatik yapar.
+[00:11:02] bana bak şurada sipariş özet diye bir şey var bunları ben.
+[00:11:06] Bu lansman mıdır?
+[00:11:07] Bunları ben her yılın işte her sene ekim Kasım ayında tüm markalardan alıyorum.
+[00:11:18] Martta lansmanı yapılacak platinyum krem mesela.
+[00:11:22] Ne diyor satılabilir ürün bunlar bunların hepsi lansman bak burada hem seli
+[00:11:22] Bunları lansman değil mi?
+[00:11:24] Lansman.
+[00:11:42] Totalde 143. 000 € bana zaten otomatik lansman gelecek.
+[00:11:46] Tamam, şey sorabilir miyim burada? Şimdi bu adet yemiş ya adet 80.
+[00:11:59] oydu. Şimdi nokta sayısını içeriye gömersek
+[00:12:02] eğer şimdi bu şu şeyi yaptık ya mesela lansmana geliyorum bay TA bir yerden 90
+[00:12:11] Nereye dağıtacağım ben bütün bayilere dağıtacağım.
+[00:12:16] Ben, eğer bu ürün için bir adet belirlediysem,
+[00:12:19] her bayi minimum da 3 adet almalı ya da 4 adet bunu marka belirlerse.
+[00:12:25] Bak nokta sayısı burada var zaten 6 noktadayım.
+[00:12:36] Çok iyi biz o zaman noktalara girmemiz lazım.
+[00:12:38] Önemli olan nokta bir lansman ürününe gidebilecek bir yer bulmak lazım.
+[00:12:45] şeylerin noktaları da olmalı. Hangi marka, hangi bayide, hangi noktalarda?
+[00:12:50] Çünkü şey de olabiliyor. Mesela spora 45 noktadır ama sefara'nın
+[00:12:55] mesela 10 noktası 10 11 noktasında var. Mesela bak şunu da göstereyim.
+[00:13:00] Sporanın şu anda 10.8 noktasındayız. 2 nokta çadır.
+[00:13:04] Halbuki spora 45 noktası var gibi.
+[00:13:07] Bak tabii de biz ama labere sadece bu markalarda yani bu noktalarda biz
+[00:13:11] Bu noktalarda varsak.
+[00:13:17] Laprey'i de sana her üründen bundan minimum 4 adet oldu dediğinde zaten nokta
+[00:13:22] sayısına göre bunu dağıtabiliriz. Biz otomatik.
+[00:13:32] Mart'ta çıkan lansmanı haziran'da değil, mart'ta dağıtması lazım.
+[00:13:46] lansmanın mart'ta senin marta girmen lazım. Bunu ilk lansmana adetini.
+[00:13:54] Tamam yelda hanım şöyle söyleyeyim, zaten biz bunu lansmanı martta geleceğini
+[00:13:57] biliyoruz. Ya sistem öyle girildiği için böyle.
+[00:14:00] Mart'ta dağıtacağız. O yüzden bu sistem biz aslında direkt
+[00:14:03] sistemden işleyecek. Yani kural set olarak.
+[00:14:05] Aynen öyle sistem bunu işlesin şey dağıtsın.
+[00:14:31] Mesela ben onun Mayıs dediğimde senin de sistem yaptığın sistem onun mayısta bence
+[00:14:47] O da o da olabiliyor tam değişebilir, evet ama o ürün tartışıldığı zaman
+[00:14:58] Lansman yönetiminde yani bizim değişebilecek şeyimiz lansmanın tarihi ve
+[00:15:04] lansman aziz değişebilir.
+[00:15:06] Adet evet adet.
+[00:15:06] Adet deişemez adette çünkü risk komedi veriyoruz.
+[00:15:16] Ama adette şöyle bir sıkıntı olur. Ben 90 adet alacağımı söylerim ama başka
+[00:15:47] Aylara göre lansman haricindeki şeylerde durumlarda aylara göre zam yapacağım
+[00:16:06] sistemde Şubat tanımlayacağız ya ben onu değiştiğinde OO değiştirile benim revize
+[00:16:13] Yani elle manuel gireceğimiz veriler bunlar oluyor.
+[00:16:16] Tabii ki de evet diğer bütün ayşe aslında otomatik olarak tabii tabii tabii ama
+[00:16:20] dediğim gibi anlattıkça bazı manuel işlemler çıkabilir.
+[00:16:24] Mesela zam oranı örnek veriyorum. Bu da 3 günde yüzde beştir.
+[00:16:33] Her ürün aynı zamanda uyguluyoruz. Tabii oran.
+[00:16:35] Şey diyor işte, ben şu kadar zam yaparsam durum ne olacak
+[00:16:47] Yani buradaki değişkenlik bir zam oranı %3 değil de %5 olabilir.
+[00:16:54] Olabilir onu zaten sistemden değiştiğin sürece direkt bütün ayarlar otomatik
+[00:16:58] değişir. Yani o mesela lansmanın martını Şubat
+[00:17:22] Gömücez ama stok kart açılırken de birçok şeyi belli değil,
+[00:17:29] Biz şimdi ne yapacağız biliyor musunuz? Yani biz bu sistemi normal şu an yelda
+[00:17:33] hanım'a uygun bir şekilde yapacağız. Sonrası sistemi uyguladınız.
+[00:17:35] Ya biz direkt sizden eyüp'i alıp tüm verileri otomatik olarak güncellenecek
+[00:17:40] Yani panelden mesela lansman otomatik olarak gelecek.
+[00:17:46] Bu arada elinize sağlık o yani lansmanın.
+[00:17:54] Bu tarafta lansman tek tek girmeyecek yani sonuçta bu bir iş yükü.
+[00:17:57] Manuel.
+[00:17:58] Zaten anıl şu geliyorsa size bakın bu bu geliyorsa ve ben bunu sisteme gömersem
+[00:18:03] zaten şuraları otomatik alması lazım. Çünkü bu veriyi zaten ben bu alanları şu
+[00:18:31] Tamam, şey şimdi sadece bu lansman değil mi?
+[00:18:33] Arif'e döner olmaz bu sadece bak bu lansman şeyi var ya yalnız lansman
+[00:18:35] Böyle lansman.
+[00:18:38] şehitinde yaptığımız tek şey lansmanları dağıtmak başka hiçbir şey yapmıyoruz.
+[00:18:55] Lansmanları giriyorum.
+[00:19:08] Sonuçta ben malı bayiye koydum. Bayi bunu satacak ve sattıkça benden ürün
+[00:19:18] Ama noluyo tabi ihlasman ürün adeti kadar olmuyor mesela neden Temmuz ağustos'a
+[00:19:23] Hani sizin kural setinizde de olmanı mutlaka haziran'da ben zaten malı bayiye
+[00:19:29] yığdım ya doldurdum ya doyurdum ya bayiye.
+[00:19:32] Bayi zaten feminius'da benden almayacak. Önce bir satışını,
+[00:20:13] Artık katalog ürünüm oldu.
+[00:20:14] Haziranda lansmandı temmuz'dan sonra katalog olduğu için benim temmuzdan
+[00:20:19] sonraki repete siparişlerimde artık bunu zaten işliyor olacağım.
+[00:20:24] Siparişini veriyor olcam hızına göre.
+[00:20:29] Adeti neye göre belirlediniz yani orada bir.
+[00:21:05] Bunu en son ne zaman gidebilir yerden yani en son ne zaman gidebilir bunu?
+[00:21:10] Yani bu ekimi sonuçta sipariş vereceksiniz ya siz buna göre ne zaman en
+[00:21:13] son girebilir? Yani bunu girecek mi? Mesela 20 dokuzda en son ne zaman
+[00:21:18] Bunu eğilir. Sipariş Eylül depoya girmesini mi
+[00:21:22] Yok mesela Eylül siparişini veriyorsanız sizin siparişi en erken ne zaman
+[00:21:25] vermelisiniz siparişini?
+[00:21:26] Şimdi şöyle, yurt dışında verdiğimiz siparişten
+[00:21:48] Sonra ben ııı hazirandan sonra Temmuz ayında bu artık benim sipariş ürünüm
+[00:21:54] oluyor. Repete siparişim.
+[00:21:56] Ben Eylül siparişini ne zaman veriyorum biliyor musun?
+[00:22:00] Ağustos sekiz'de en geç ağustosun sekizinde ben Eylül siparişini veriyorum
+[00:22:07] Ağustosun sekizinde bu sistemin kapanması lazım.
+[00:22:18] Bu bu bizim bayiye sattığımız tahmini adetler.
+[00:22:25] Anıl şunu söylüyorum, şimdi bu 80 beşi buradan yolladı diyelim,
+[00:22:29] depomda kaldı 5 adet değil mi?
+[00:22:32] Şimdi sipariş şehitini de anlatacağım. Sana burada her ay sipariş işleyen bir
+[00:22:44] Şimdi buradan her ay bizim bir sipariş çalışmamız var. Şimdi ocak ayına geçtim.
+[00:22:49] Hazir'i Şubat, mart, Nisan, Mayıs burayı tabii daha sipariş etini
+[00:22:53] daha yapmadım. Ben lapberide şu an forest yapıyorlar.
+[00:23:08] kalmış? Temmuz ayında 5 adet.
+[00:23:14] Şuradaki girdiğim adetler lansman adetleri.
+[00:23:17] Eylül, 29 ekim.
+[00:23:19] Ama depomdaki adeta göre ben sipariş vereceğim değil mi? Öyle anladım.
+[00:23:23] Evet, evet, depomdaki adete göre vereceğim.
+[00:23:25] Şimdi ben Temmuz siparişini nasıl çalışacağım biliyor musun?
+[00:23:29] Temmuz siparişini diyorum ki Temmuz for kestim, Ağustos for kestim,
+[00:23:33] Eylül for kestim. Ben önümüzdeki 3 ay stok çalışacağım
+[00:23:42] Geliyorum diyorum ki forest ihtiyacım.
+[00:23:54] Stokum.
+[00:23:56] Stok şu diyelim, depozito nerede benim temmuzda diyelim.
+[00:24:00] Temmuzda benim 5 adet kaldı mı? Burada Temmuz pardon şurası temmuzda 5
+[00:24:05] adet kaldı.
+[00:24:08] Artı temmuz'da verdiğim sipariş benim genelde Haziran sekizde veriyorum Temmuz
+[00:24:14] siparişini.
+[00:24:33] Temmuz siparişini ben ne zaman çalışıyorum?
+[00:24:38] Bu üründen doksandan 80 beşi bay 7 attım, elimde 5 adet kaldı.
+[00:24:43] Ama ben dedim ki temmuzda 20 adet satacağım.
+[00:24:49] Ağustosta 10 adetin bu forkis lansman şatinden okuyacak otomatik okuyacak.
+[00:24:55] Eylülde de 15 adet sattım diyelim bak şimdi bak eksi 40 verdi gördün mü?
+[00:25:05] üründen tutacakmış gibi stok taşıyacakmış gibi düşünüyorum.
+[00:25:10] 5 adet stoğum var.
+[00:25:20] Forcheste göre stok durumunu tahmini yapıyorum.
+[00:25:23] Evet, benim bu üründen temmuzda kaç adet vermem
+[00:25:26] gerekiyor? Eksik çıktığına göre 40 adet vermem
+[00:25:28] gerekiyor. Çünkü 5 adet var.
+[00:25:55] ürünü sen beymen de şu noktaya getirmelisin.
+[00:26:22] Yelda hanım şey oluyor mu burada mesela farket tutmadı, stoklar şişti.
+[00:26:26] Ne olacak o zaman?
+[00:26:27] Işte onu söyleyeceğim. Şimdi geldim. 40 adet ihtiyacım var değil mi?
+[00:26:32] Ama ben buna kaç sattım diyelim. Aylık ortalama ben şimdi 80 beşi dağıttım.
+[00:26:37] Aylık ortalama diyelim 10 adet 3 adet sattım diyelim.
+[00:26:42] 3 adet 3 ayda ne yapar 9 adet yapar.
+[00:26:45] Ve bu bayiden ben ne kadar dağıtmıştım. Bu bayi de stok yatıyor demektir.
+[00:26:50] O zaman satışa göre de bak şurda satışa göre ihtiyaç var.
+[00:26:57] O zaman ben ne diyeceğim?
+[00:26:59] Uğurcum ben 40 adet veremem bak satışa göre 20 ihtiyaç çıkmıyor.
+[00:27:12] ekim aralığa kadar sen forkest ettin ama.
+[00:27:15] Haziran ayında oturup sipariş çalışırken öncelikle ben.
+[00:27:19] Haziran ayında vereceğim siparişi Temmuz, Ağustos, Eylül for kestimi?
+[00:27:35] Ayda ortalama 10 adet satacağım dedi ama satış ayda ortalama 5 adet sattı,
+[00:27:39] 3 adet sattı. O yüzden ben hem satışa göre ihtiyacı
+[00:27:59] kayıt edilmesi gerekiyor ki biz her sipariş öncesi.
+[00:28:14] göstermiştim. Dönemsel ocak, Şubat, mart bütün yıl olacağı için tabi sistem
+[00:28:19] Haziran sipariş dediğimde benim zaten tempoda sos Eylül forkis dediklerini
+[00:28:24] zaten sistem bana getiriyor olması lazım.
+[00:29:04] burada asfore kest etmişsin.
+[00:29:08] Bak aylık ortalama 5 adet Sedat, aylık ortalama 7 adette selin'i var.
+[00:29:21] Satış bak şurada ben bunların hepsini manuel istiyorum.
+[00:29:25] Bak şurayı görüyor musun? 2. 025 toplam bu üründen 45 adet satmış,
+[00:29:31] Selin'de 51 adet Selin yapmışız, 45 adet selahat yapmışız.
+[00:29:46] 026 99 aylık veri var. Burada 45 adet satmış benim hesabım ne
+[00:30:15] Yüzde yüzde şurası var ya şurası en kritik nokta şurası aslında.
+[00:30:23] En kritik nokta şu.
+[00:30:39] olabilir. Bakın ben bayiye bu ürünü verememişim.
+[00:30:42] Bayi benden 105 adet istemiş.
+[00:30:45] Belli ki bir noktada geçmiş aylarda yurt dışı bana bu ürünü ocakta ya da şubatta
+[00:30:52] Ya da işte ben az adet siparişte bulundum, bi anda patladı ya da örnek veriyorum.
+[00:32:43] %65 ya bu karşılama oranı yani gelen yani gelen gidenden az şey fazla.
+[00:33:11] ya bakın bu böyle oldu ama şu şu şu yani, bütün hikayeyi de sisteme yazamaz,
+[00:33:17] bu manuel'e girer.
+[00:33:46] Her zaman dibe bakar lap'de der ki senin deponda şu kadar ürün var.
+[00:33:51] 7 aylık ürünüm var. Gel daha sipariş çalışma.
+[00:33:55] Sen neden sipariş çalışıyorsun? Zaten deponda 7 adet 7 aylık ürünün var.
+[00:34:09] Neden atıyorum? X bir üründen lansmandan çok adet
+[00:34:12] getirmişizdir. O adet gider tümülü şişirir.
+[00:34:27] Fon cleanser bakın yani deli gibi satıyor. Aylık ortalama 30 bazen 50 adette
+[00:34:34] Hani bu temizleyici ürününün şeyini bedelini gidip yukarıdaki lansman
+[00:34:39] verdiğin yüksek adette vermişim. 100 adet ama bir bir satıyordur.
+[00:34:55] Benim bu üründen bu markadan sipariş vermem gerekiyor açıklaması da şu şu şu
+[00:35:04] kolaylaşmak adına söylüyorum mesela ben ben adete bakmazdım ama şeye bakardım
+[00:35:08] deyip toplamda taşıdığı stok maliyetine bakardım.
+[00:35:10] Mesela ona bakıyor mu yani stok bakmak?
+[00:35:16] Bende o zaman bakardım.
+[00:35:17] Fakat eskiye bazlı baktığınızda katalog da şöyle şöyle sorunlar var diyor,
+[00:35:22] o da tamam o zaman diyor mesela onaylıyor.
+[00:35:25] Adet artı tipi yani adet artı dip toplamı da total yapıyor mu?
+[00:35:30] Mesela dip toplamda fiyat yüksektir ama adet azdır.
+[00:35:40] Yani eski adet olarak azdır ama ciro olarak yüksektir.
+[00:35:43] Burs bey'in şey dediği oldu mu mesela ben o zaman derdim ya stoğumuzu 6 demek ki
+[00:35:51] Diğer üründen sipariş çalışın dedim.
+[00:35:54] Hayır, hayır, siparişi tamamen bize bırakıyor.
+[00:35:57] O kısımda ama dediğim gibi günün sonunda baktığı tek yer stok devir hızı.
+[00:36:08] Yani burç bey doğru yerden de ama bizim bizim de amacımız bu stok olayının
+[00:36:09] Tabi stok maliyeti de onu oluşturuyor.
+[00:36:36] mesela atıyorum, 2 ayı 3 aylık bir stok yükü taşımayı göze
+[00:37:08] Direkt sisteme koyduğumuzda dipte atıyorum. Dipte burada görür.
+[00:37:17] Katuluğa baktığında bu üründen 100 aylık ortalama kaç adet şey stok devrizine bunu
+[00:37:23] da stok devirisini stok devir izni biz eski bazlı koyduğumuzda alemlerimize
+[00:37:40] O riski işte ürün bazlı stoktan satış açısına göre zaten ürün bazlı her üründe
+[00:37:48] Evet atıyordum ben bu diyeceğim ki mesela her gün arkada bu arada bizim stok devir
+[00:37:59] Biz onu da marka bazı içeriği sisteme gömdüğümüzde 2 ay ve üzeri 2 ayın üzeri
+[00:38:29] şimdi yeni stok kartı yapısında ürünün verilendirmesiyle ilgili de bir şey var.
+[00:38:48] aynı zamanda da şeyi de ayarladım.
+[00:39:03] 100 emin'in ortalama kapladığı hacim bellidir. Tahmini noktada yani.
+[00:40:56] alanım maliyeti, stok maliyeti, gümrük maliyeti.
+[00:41:07] Sistemde o yüzden ama önceliğimiz şu sistemi yaparsak sonra buna parça parça
+[00:41:35] Sipariş de tam olarak mantığı bu şekilde dediğim gibi satışa göre ihtiyaç forkeste
+[00:41:44] %100 karşılama bundan vermesem de olur. Zaten yeterli ürünüm var diyorum ya da
+[00:41:49] Sipariş alır, lansman değil, değil mi?
+[00:41:51] Sipariş, tüm ürünler, lansman.
+[00:42:00] çıkmıyor. Ama ben belki de bayiye verseydim bu
+[00:42:10] Siz manuel mi ekliyorsunuz buraya mesela bir ürün eklendi.
+[00:42:27] Katalogdan çıkanları kaldırıyoruz. Eğer stoğum bittiyse katalogdan çıkanları
+[00:42:40] Her sene ben ben sana vereyim. Bütün katalogları veririm sana.
+[00:42:54] ABC stuty, yalnız ABC statüsünü de şu olay var ya,
+[00:42:58] şurası ben buraya pareto yapıyorum, pareto analizinden çıkarıyorum fakat.
+[00:43:04] Bunu da sistem sisteme yapabiliriz.
+[00:43:16] 3 ayda bir pareto ABC statülerini değiştiriyor şöyle.
+[00:43:28] O satma adetine göre mi veriyor? Ciroya göre mi 22 türlüden?
+[00:43:34] Ciro değil mi? Adeta yapmıyoruz.
+[00:43:37] Tamam anladım hani ben belki adette de bir şey olabilir. Hani hızlı gidiyordur.
+[00:43:40] Hayır, hayır, adet korido yok, adet parito değil.
+[00:43:43] Şöyle düşün adet pareto neden yapamayız? Adet pareto benim ciromu oluşturmuyor.
+[00:44:00] Temizleyicim benim 1. 000 TL o yüzden ben adetten gidemem.
+[00:44:03] Adetten gidersem benim temizleyicilerim a ürünü olur, orası saçma olur.
+[00:44:16] statüsündedir ama diğer 3 ayda b statüsüne düşebilir.
+[00:44:19] O yüzden ben 3 ayda bir buparta ABC statüsünün sistemde onu da yapmamız lazım.
+[00:44:57] Yurt dışı ürünü karşılayamadı, yurt dışı stok kaldı.
+[00:45:01] Yada ne olabilir? Ben yanlış sipariş verdim.
+[00:45:29] Aklıma takılan bir nokta var. Sadece Özcan bey şey sorayım.
+[00:45:37] Çok ufak mesela ben temmuz'da sipariş verdim diyelim yurt dışına.
+[00:45:41] Bak ne zaman vermişim 4 haziran'da stok çekmişim.
+[00:45:49] 000 euro'luk sipariş çalışmışım burç bey'le ben bunu onaylamışım.
+[00:46:16] Sen bana bu siparişi attın uğur ben sana.
+[00:46:24] Portfolyo diye bir dosya mesela ne yapmış? Bak 1.476 adet sipariş gitmişim. 1.
+[00:46:38] Ya da işte vay tabi ay ekstra oradan reden 24 adet geçmişim 17 yolluyor.
+[00:47:05] O yüzden de bayiye gönderemedim.
+[00:47:08] Bayiyi gönderemediğim için sahada satışı olmadı gibi gibi,
+[00:47:25] ithalat tarafında sistem onu da okumalı.
+[00:47:29] Sen ağustosta 20 vermişsin ama ithalattan gelen faturaya göre baktığımızda 10 adet
+[00:47:39] okumalı, sipariş okumalı markaya bakmalı, forkeste bakmalı gibi gibi.
+[00:47:56] Şimdi ben sipariş toplantısı koyuyorum.
+[00:47:58] Ekİp geç kalıyor gel zaman bugün yapamayız, yereydi ya dönüp diyorum.
+[00:48:06] sen istediğin kadar alan kur vitrin yap bayi ile gidip kampanya yap bilmem ya
+[00:48:41] Şimdi ben bizim tabi sipariş ekibine de şunu söylüyorum,
+[00:48:45] diyorum ki arkadaşlar sipariş bayiden gelen siparişi o kadar titizlikle
+[00:48:52] Sizin kaçırdığınız bir adet ürün benim ciromu etkiler. Ciro yapamam,
+[00:49:01] Senin zamına kadar etkiler etkiler. Çünkü ne kadar çok ciro yaparsan o kadar
+[00:49:33] Sipariş tarafı böyle.
+[00:49:35] Şimdi bu kısmı az çok anladıysanız, ben forest tarafına geçeyim.
+[00:49:43] ABC türklerini bir oran belli mi? Yani işte bir yüzde ellilik bir oran ya
+[00:49:49] Işte pareto dedim. Pareto aslında ben pareto analizini.
+[00:49:57] bir tane herhangi bir data atacağım. Hayır, lansman da her zaman ağabeyim.
+[00:50:04] Hemen söylüyorum, size küçük bir pareto yapacağım bir
+[00:50:12] sistem de anlatıyor da bunu bir dakika.
+[00:50:23] girmesi lazım gibi bir nokta.
+[00:51:11] Geldim bak şimdi evet, evet mesela geldim dıt dıt stok kodu stok
+[00:51:46] Bunu ben manuel yaptığım için hemen gösteriyorum.
+[00:51:53] Şimdi paretoda önce ben büyükten küçüğe sıralıyorum.
+[00:52:26] Bunun geldim benim bak şimdi pareton direkt çıktı seksenlerde bitiyor,
+[00:52:40] Bu pareton analizi seksene 20 kuralı dediğimiz bu burası ağ.
+[00:52:45] Tabi seksene yirmide %80 dilimine kadar benim ciromu oluşturan ürünlerim benim a
+[00:53:10] 80 bak genellikle sekseni 20 kuralı.
+[00:53:42] Tamam burayı yaptık zaten sipariş tarafına burayı.
+[00:54:03] Şu liste geldi dedim. Liste geldikten sonra kataloglar hazırdı.
+[00:54:08] Lans fiyatları koyduk. Sipariş zaten bu bu bir taslak zaten
+[00:54:13] taslağı oluşturduk. Lansmanlarımı ben adetlerimi girdim.
+[00:54:18] Şimdi geldim en önemli noktaya en önemli nokta da bizim bayi bazlı şeyimiz.
+[00:55:22] Mantık hep aynı bir tane tek bir bayi gösteriyorum.
+[00:55:42] Beymen bayisinde ben hangi üründen kaç adet satmışım?
+[00:56:13] Ben dataya mesela şu anda ekim YT de ya Kasım aralık datasını içeriye gömdüğünde
+[00:56:18] bu Kasım aralıkta okuyacak otomatik.
+[00:56:38] O gidiyor içeriden bayiden beymeni seçiyor.
+[00:56:41] Referansa göre geliyor, adeti topluyor.
+[00:56:43] Şurada adet var. Nerede cironlar?
+[00:56:46] Heh şurada adet var diyor.
+[00:57:24] Unit dediğimiz işte adet kısmı bak şimdi şeyi göstereceğim.
+[00:57:36] ayına ekim ayının işte 2 katı satarım.
+[00:58:11] Selahat adet selahat ciro Selin adet sel sel var burada.
+[00:59:04] Burada burası ocak ekim olacak şu başlıkla ilgili kalmış,
+[00:59:17] Ocak ekim buraya şu koyduğum rakamlar ne biliyor musun? Indeks, yani ben 2.025 26.
+[00:59:24] Geçen yılın ocak ekimiyle 2.020 5 ocak, ekimle 2.020 6 ocak ekimdeki indeksi.
+[00:59:47] Aynen öyle, o da şuradan alıyor. Indeksi de indeks data var burada index
+[00:59:54] Evet, index data'da geliyorum. Beymen'e bakıyorum.
+[00:59:58] Beymen'de örnek vereyim, şu ürün duydum mesela adet index,
+[01:00:00] Adet değil mi?
+[01:00:02] Adet.
+[01:00:10] 2. 020 beşte kaç adet satmış 6 adet satmış
+[01:00:14] bu ürün 2.020 beşte 6 adet satmış.
+[01:00:47] Hayır, hayır, adet indeksi bu. Biz bizim biz ciro forkesti yapmıyoruz.
+[01:00:53] Adet forkesti yapıyoruz çünkü ciro değişebiliyor adette değişmezsin.
+[01:00:58] Sen adet büyümen mesela şey der genelde adette %10 büyü çünkü ciro zam geliyor
+[01:01:04] işte kur değişiyor vesaire ciro'yu yapmıyoruz, adetten giriyoruz.
+[01:01:54] Koyduğum indekse o ayda saptığım adeti çarp diyor. Mesela bir adet satmış 3 saat.
+[01:02:34] Ürünü ama şunu yapabilir ya bu atıf 30 adet satmış ama bu 30 adet benim
+[01:04:03] diğer 3 ayı revize etmek. Şu anki bu plan tamamen.
+[01:04:42] bir şeyler hep oluyor ya bu da pazarlamanın işi o zaman hani pazarlama
+[01:04:52] Ben o zaman bunu yaparım.
+[01:05:11] Yani aslında bu sistemde markaya hazır gelecek marka sadece dinleks girecek
+[01:05:27] 730 adet satmışken bu yıl kaç olmuşum?
+[01:05:50] Şöyle yapayım, aybazlı bakalım 2 adet geçen yıl satmışım,
+[01:05:54] 6 adet forkes etmişim, gerçekleşelim 4 adet.
+[01:05:58] 4 adet.
+[01:06:35] Biz burada mağazayı da kırarsak artık bu bu kısımda değil ama sistemde onu çok
+[01:06:56] Tamam mesela olur. Gelen sipariş geldikten sonra da bu hangi
+[01:07:21] O zaman dedim? Tamam.
+[01:07:48] Bu 40 milyonuza gidip noktalarım neydi benim beymendeki noktalarım bunlardı.
+[01:07:54] Bunları da sistem 40 milyonu şehirof boyutuna göre şeyofs dediğim aldığı ciro
+[01:08:00] oranına göre sistem otomatik dağıtsın.
+[01:08:36] Bunu da aslında içeriye sistemi bunu yönetim onayladıktan sonra sistem bunu
+[01:08:42] otomatik.
+[01:08:43] Bir dağıtım yaparsam sonrası manuel de konuşları satış ekibi ve pazarlama
+[01:08:48] ekibine manuel dokunuşları veririz ama bizim onlara bir.
+[01:09:21] Diğerlerinden.
+[01:09:41] Anılcım şunu söylüyorum, bakın bizim yaptığımız forest 40 milyona
+[01:10:15] Tabii ki de çıkar o da diyorum ya o benim her ay yaptığım siparişe göre değişir.
+[01:10:29] 40 milyondan hedefimi ben 80.000. 000 yaptım da diyebilir olabilir tabii ki
+[01:11:00] burası bir baktım 80.000.000 oldu.
+[01:11:02] 80.
+[01:11:14] Yani bir ürün elimizde stokçu şişmiştin.
+[01:11:21] Tabi yani dur derken şu anda onu söylemiyorum ya çok diğer ürünleri
+[01:11:23] stokları şişiyor günün sonunda hani o nasıl bir şey?
+[01:11:26] Erol konu şöyle, şimdi biz markayla markayla sipariş
+[01:11:30] çalışıyoruz ya hanım sipariş çalışırken ya uğur bak bu bu ürünler depoda çok
+[01:12:05] Yani sizin sistemde kırmızıladığınız uyarı verdiğiniz şeyi ben burada uyarı
+[01:12:10] Ben bir taraftan sistem gibi çalışıyorum. Burada uyarıyı veriyorum.
+[01:12:32] 80 sq vardır dolutede 500 eski vardır, eskisine göre değişir tabii.
+[01:12:46] Buradaki gibi mesela bu kırmızı mesela şu veriler manuel giriliyor dediğinizde biz
+[01:12:52] Hani kırmızı bunları sadece manuel giriyoruz.
+[01:12:54] Diğer kalanları şeyden alıyoruz sistemde.
+[01:13:38] biz ilk olarak sisteme bağlamadan bu sistemi çalıştıracağız.
+[01:13:41] Sonra sistemin Özcan bey'in verdiği bilgilerle sistemi bağlayacağız.
+[01:13:43] Yani ilk olarak sistem bağlı olarak çalışmayacak sistemi, net çalıştım,
+[01:13:47] Sonra sisteme bağlayacağız, kontrollerimizi yapacağız,
+[01:13:52] Yani sistemi bir de çok iyi, eğlenceli yani şey gibi bir oyun yani
+[01:14:03] Bunu ne zaman alabiliriz sizden yelda hanım bugün iletir misiniz,
+[01:14:23] Benim bir süzmem lazım. Süzgeçten geçireceğim bazı noktaları
+[01:14:27] manuel yazalım dedi. Ya anladım bir de onu istedi o kadar
+[01:14:34] Hangi yerler manuel hani şimdi yani karıştırmayalım yani şu şuradan alınıyor
+[01:14:50] Yani anlamaya çalışıyoruz sistemi, yani şu an şey düşün ama.
+[01:15:18] %99 nokta altıyla çözüyoruz.
+[01:15:22] mi? Birol Birol artık orada şey yapmıyor. Manuel yapmıyor değil mi?
+[01:15:26] Ben onu öyle bir manuel yapıyor. Kontrol yapmak için yerde yapıyor.
+[01:15:38] planladın. Nasıl onu ne zamana planladınız?
+[01:15:45] Özcan bey buradaki o noktada.

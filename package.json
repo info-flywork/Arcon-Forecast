@@ -1,0 +1,20 @@
+{
+  "name": "arcon-forecast",
+  "version": "1.0.0",
+  "description": "Arcon marka forecast Excel motoru",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "generate": "node scripts/generate-cli.js",
+    "extract-samples": "node scripts/extract-samples.js",
+    "smoke": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.2"
+  }
+}
