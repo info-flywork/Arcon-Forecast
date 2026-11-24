@@ -1,0 +1,262 @@
+'use strict';
+
+const { buildLansmanPlan } = require('./lansman');
+const { buildSiparis } = require('./siparis');
+const { buildTotal, buildOzet } = require('./ozetTotal');
+const { keyMatch } = require('./indexCalc');
+
+function round(x) {
+  const n = Number(x);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function productKey(product) {
+  return String(product.referans1 || product.barkod1 || '').trim();
+}
+
+function findBayiRow(bayiForecasts, bayi, ref) {
+  const rows = bayiForecasts[bayi] || [];
+  const key = String(ref || '').trim();
+  return rows.find((r) => productKey(r.product) === key || String(r.product.barkod1 || '').trim() === key);
+}
+
+function findBayiRowBySales(bayiForecasts, bayi, sale) {
+  const rows = bayiForecasts[bayi] || [];
+  return rows.find((r) => keyMatch(sale, r.product)) || null;
+}
+
+function normalizeBayiName(name, bayiler) {
+  const u = String(name || '').toUpperCase().trim();
+  if (!u) return null;
+  if (bayiler.includes(u)) return u;
+  // SEVIL → SEVİL
+  const soft = bayiler.find((b) => b.replace(/İ/g, 'I').replace(/I/g, 'I') === u.replace(/İ/g, 'I'));
+  if (soft) return soft;
+  if (u.includes('DIGER') || u.includes('DİĞER') || u.includes('OTHER')) {
+    const d = bayiler.find((b) => b === 'DİĞER' || b === 'DIGER');
+    if (d) return d;
+  }
+  return null;
+}
+
+function priceFor(pricesByRef, key, month, product) {
+  const row = pricesByRef && pricesByRef[key];
+  const psf = (row && row.psf && row.psf[month]) || (product && product.psf2026) || 0;
+  const whs = (row && row.whs && row.whs[month]) || (product && product.whs2026) || 0;
+  return { psf, whs };
+}
+
+function rebuildDerived(result, inputs) {
+  const cfg = result.config;
+  result.siparis = buildSiparis(
+    result.catalog,
+    result.bayiForecasts,
+    result.lansmanPlans,
+    (inputs && inputs.stok) || [],
+    cfg
+  );
+  result.total = buildTotal(result.bayiForecasts, result.lansmanPlans, result.pricesByRef);
+  result.ozet = buildOzet(result.bayiForecasts, result.lansmanPlans, result.pricesByRef);
+}
+
+/**
+ * Üretim sonrası düzenlemeleri motora uygular.
+ * @param {{ result: object, inputs: object }} job
+ * @param {{ actuals?: array, forecasts?: array, lansman?: array }} edits
+ */
+function applyEdits(job, edits = {}) {
+  const result = job.result;
+  const inputs = job.inputs || {};
+  const pricesByRef = result.pricesByRef || {};
+
+  for (const a of edits.actuals || []) {
+    const month = Number(a.month);
+    if (!month || month < 1 || month > 12) continue;
+    const row = findBayiRow(result.bayiForecasts, a.bayi, a.ref);
+    if (!row || !row.months[month]) continue;
+    if (a.soA != null && a.soA !== '') row.months[month].soActualFy = round(a.soA);
+    if (a.siA != null && a.siA !== '') row.months[month].siActualFy = round(a.siA);
+  }
+
+  for (const f of edits.forecasts || []) {
+    const month = Number(f.month);
+    if (!month || month < 1 || month > 12) continue;
+    const row = findBayiRow(result.bayiForecasts, f.bayi, f.ref);
+    if (!row || !row.months[month]) continue;
+    const key = productKey(row.product);
+    const { psf, whs } = priceFor(pricesByRef, key, month, row.product);
+    if (f.soF != null && f.soF !== '') {
+      row.months[month].soForecast = round(f.soF);
+      row.months[month].soForecastCiro = row.months[month].soForecast * psf;
+    }
+    if (f.siF != null && f.siF !== '') {
+      row.months[month].siForecast = round(f.siF);
+      row.months[month].siForecastCiro = row.months[month].siForecast * whs;
+    }
+  }
+
+  const lansmanEdits = edits.lansman || [];
+  if (lansmanEdits.length) {
+    const byRef = new Map();
+    for (const e of lansmanEdits) {
+      const ref = String(e.ref || '').trim();
+      if (!ref) continue;
+      byRef.set(ref, e.tarih != null ? String(e.tarih).trim() : '');
+    }
+
+    for (const product of result.catalog || []) {
+      const key = productKey(product);
+      if (!byRef.has(key) && !byRef.has(String(product.barkod1 || '').trim())) continue;
+      const tarih = byRef.has(key) ? byRef.get(key) : byRef.get(String(product.barkod1 || '').trim());
+      product.lansmanTarihi = tarih;
+    }
+
+    const lansmanRows = (inputs.lansman || []).map((row) => ({ ...row }));
+    for (const row of lansmanRows) {
+      const key = String(row.referans || row.barkod || '').trim();
+      if (byRef.has(key)) row.lansmanTarihi = byRef.get(key);
+    }
+    inputs.lansman = lansmanRows;
+    job.inputs = inputs;
+
+    result.lansmanPlans = buildLansmanPlan(
+      result.catalog,
+      inputs.lansman || [],
+      inputs.noktalar || [],
+      result.config
+    );
+  }
+
+  // YTD forecast totals may drift after forecast overrides — refresh ytd soForecast/siForecast
+  const ytdEnd = result.config.ytdEndMonth || 10;
+  for (const bayi of Object.keys(result.bayiForecasts || {})) {
+    for (const row of result.bayiForecasts[bayi]) {
+      let soYtd27 = 0;
+      let siYtd27 = 0;
+      let soYtdCiro = 0;
+      let siYtdCiro = 0;
+      for (let m = 1; m <= ytdEnd; m++) {
+        soYtd27 += row.months[m].soForecast || 0;
+        siYtd27 += row.months[m].siForecast || 0;
+        soYtdCiro += row.months[m].soForecastCiro || 0;
+        siYtdCiro += row.months[m].siForecastCiro || 0;
+      }
+      row.ytd.soForecast = soYtd27;
+      row.ytd.siForecast = siYtd27;
+      row.ytd.soForecastCiro = soYtdCiro;
+      row.ytd.siForecastCiro = siYtdCiro;
+    }
+  }
+
+  rebuildDerived(result, inputs);
+  return result;
+}
+
+/**
+ * Aylık SELL-OUT (veya SI) dosyasını forecast yılı gerçekleşen kolonuna yazar.
+ * @param {{ result: object, inputs: object }} job
+ * @param {{ salesRows: array, month: number, year?: number, kind?: 'SO'|'SI' }} opts
+ */
+function applySellOutUpload(job, opts = {}) {
+  const result = job.result;
+  const month = Number(opts.month);
+  if (!month || month < 1 || month > 12) {
+    throw new Error('Geçerli bir ay seçin (1–12)');
+  }
+  const kind = String(opts.kind || 'SO').toUpperCase() === 'SI' ? 'SI' : 'SO';
+  const forecastYear = result.config.forecastYear;
+  const targetYear = opts.year != null ? Number(opts.year) : forecastYear;
+  const salesRows = opts.salesRows || [];
+  const bayiler = Object.keys(result.bayiForecasts || {});
+
+  // Önce hedef yıl+ay; yoksa sadece ay (örnek 2026 dosyası → 2027 ayına yazmak için)
+  let filtered = salesRows.filter((r) => Number(r.aySira) === month && Number(r.yil) === targetYear);
+  let yearMode = 'exact';
+  if (!filtered.length) {
+    filtered = salesRows.filter((r) => Number(r.aySira) === month);
+    yearMode = 'month-only';
+  }
+  if (!filtered.length) {
+    // Dosyanın tamamı tek aya ait sayılıyor (ay kolonu yok/yanlış)
+    filtered = salesRows.slice();
+    yearMode = 'all-file';
+  }
+
+  // bayi|ref → adet toplamı
+  const totals = new Map();
+  let skippedBayi = 0;
+  for (const r of filtered) {
+    const bayi = normalizeBayiName(r.bayi, bayiler);
+    if (!bayi) {
+      skippedBayi += 1;
+      continue;
+    }
+    const ref = String(r.referans || r.barkod || '').trim();
+    if (!ref) continue;
+    const key = bayi + '|' + ref;
+    const prev = totals.get(key) || { bayi, sale: r, adet: 0, ciro: 0 };
+    prev.adet += Number(r.adet) || 0;
+    prev.ciro += Number(r.ciro) || 0;
+    prev.sale = r;
+    totals.set(key, prev);
+  }
+
+  // Ay için önce sıfırla (aynı aya yeniden yüklemede temiz başlangıç)
+  for (const bayi of bayiler) {
+    for (const row of result.bayiForecasts[bayi] || []) {
+      if (!row.months[month]) continue;
+      if (kind === 'SO') {
+        row.months[month].soActualFy = 0;
+        row.months[month].soActualFyCiro = 0;
+      } else {
+        row.months[month].siActualFy = 0;
+        row.months[month].siActualFyCiro = 0;
+      }
+    }
+  }
+
+  let matched = 0;
+  let unmatched = 0;
+  for (const { bayi, sale, adet, ciro } of totals.values()) {
+    const row = findBayiRowBySales(result.bayiForecasts, bayi, sale);
+    if (!row || !row.months[month]) {
+      unmatched += 1;
+      continue;
+    }
+    if (kind === 'SO') {
+      row.months[month].soActualFy = (row.months[month].soActualFy || 0) + round(adet);
+      row.months[month].soActualFyCiro = (row.months[month].soActualFyCiro || 0) + round(ciro);
+    } else {
+      row.months[month].siActualFy = (row.months[month].siActualFy || 0) + round(adet);
+      row.months[month].siActualFyCiro = (row.months[month].siActualFyCiro || 0) + round(ciro);
+    }
+    matched += 1;
+  }
+
+  // Çalışma ayını yüklenen aya çek (sonraki 3 ay ufku buna göre)
+  result.config.asOfMonth = month;
+  if (!Array.isArray(result.config.workMonths)) result.config.workMonths = [];
+  const ym = `${forecastYear}-${String(month).padStart(2, '0')}`;
+  if (!result.config.workMonths.includes(ym)) {
+    result.config.workMonths = [...result.config.workMonths, ym].sort();
+  }
+
+  rebuildDerived(result, job.inputs || {});
+
+  return {
+    result,
+    stats: {
+      kind,
+      month,
+      targetYear,
+      yearMode,
+      fileRows: salesRows.length,
+      usedRows: filtered.length,
+      matchedSkuBayi: matched,
+      unmatchedSkuBayi: unmatched,
+      skippedBayiRows: skippedBayi
+    }
+  };
+}
+
+module.exports = { applyEdits, applySellOutUpload };

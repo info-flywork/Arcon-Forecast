@@ -95,9 +95,32 @@
 
       <section id="result" class="panel result hidden">
         <div class="result-head">
-          <h2>Forecast</h2>
-          <a id="download" class="download" href="#">⬇ Excel indir</a>
+          <h2>Excel önizleme</h2>
+          <div class="result-actions">
+            <a id="download" class="btn-download" href="#" download>Excel indir</a>
+            <button type="button" id="btn-edit" class="btn-secondary">Düzenle</button>
+            <button type="button" id="btn-save-edits" class="btn-primary hidden">Kaydet ve Excel yenile</button>
+            <button type="button" id="btn-cancel-edits" class="btn-secondary hidden">İptal</button>
+          </div>
         </div>
+        <p class="preview-lead">Sheet sekmelerinden tabloyu inceleyin; tam dosya için Excel indir.</p>
+        <p id="edit-hint" class="edit-hint hidden">Sonraki 3 ay forecast ve lansman tarihi düzenlenebilir. Aylık gerçekleşen için aşağıdaki SELL OUT yüklemesini kullanın.</p>
+
+        <div id="sellout-bar" class="sellout-bar hidden">
+          <div class="sellout-title">Aylık SELL OUT</div>
+          <label class="sellout-field">Ay
+            <select id="sellout-month"></select>
+          </label>
+          <label class="sellout-field">Yıl
+            <input id="sellout-year" type="number" min="2020" max="2040" step="1" />
+          </label>
+          <label class="sellout-field grow">Dosya
+            <input id="sellout-file" type="file" accept=".csv,.xlsx" />
+          </label>
+          <button type="button" id="btn-sellout" class="btn-primary">Sell-out işle</button>
+          <span id="sellout-status" class="status" aria-live="polite"></span>
+        </div>
+
         <div id="summary-strip" class="summary-strip"></div>
 
         <div id="tabs" class="tabs"></div>

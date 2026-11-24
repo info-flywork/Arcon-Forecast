@@ -139,7 +139,7 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.soUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.soActual, mon.soForecast, item.index, 0);
+      writeMonthBlock(ws, row, c, mon.soActual, mon.soForecast, item.index, mon.soActualFy || 0);
     }
 
     writeMonthBlock(ws, row, SECTIONS.soTo.ytdStart, item.ytd.soActualCiro || 0, item.ytd.soForecastCiro || 0, item.index, null);
@@ -153,7 +153,7 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.siUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.siActual, mon.siForecast, item.index, 0);
+      writeMonthBlock(ws, row, c, mon.siActual, mon.siForecast, item.index, mon.siActualFy || 0);
     }
 
     writeMonthBlock(ws, row, SECTIONS.siTo.ytdStart, item.ytd.siActualCiro || 0, item.ytd.siForecastCiro || 0, item.index, null);

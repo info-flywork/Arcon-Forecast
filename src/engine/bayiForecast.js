@@ -52,10 +52,12 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         months[m] = {
           soActual: soAct,
           soForecast: soFc,
+          soActualFy: 0,
           soActualCiro: so[m].ciro,
           soForecastCiro: soFc * price,
           siActual: siAct,
           siForecast: siFc,
+          siActualFy: 0,
           siActualCiro: si[m].ciro,
           siForecastCiro: siFc * whs
         };

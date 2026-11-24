@@ -2,15 +2,46 @@
 
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const { parseAllInputs } = require('./src/parsers/inputs');
 const { runForecastEngine } = require('./src/engine');
+const { applyEdits, applySellOutUpload } = require('./src/engine/applyEdits');
 const { writeForecastWorkbook } = require('./src/excel/writeWorkbook');
-const { shapeForecast } = require('./src/api/shape');
+const { shapeForecast, shapeSheet } = require('./src/api/shape');
+const { loadTable, mapSales } = require('./src/parsers/inputs');
 
 const app = express();
 const PORT = process.env.PORT || 3847;
+
+/** @type {Map<string, { result: object, inputs: object, createdAt: number }>} */
+const jobs = new Map();
+const JOB_TTL_MS = 6 * 60 * 60 * 1000;
+
+function pruneJobs() {
+  const now = Date.now();
+  for (const [id, job] of jobs) {
+    if (now - job.createdAt > JOB_TTL_MS) jobs.delete(id);
+  }
+}
+
+function summaryFromResult(result, brand, bayiler, workMonths) {
+  const cfg = result.config || {};
+  return {
+    brand,
+    donem: `${cfg.baseYear}/${cfg.forecastYear}`,
+    selectedBayiler: bayiler,
+    workMonths,
+    asOfMonth: cfg.asOfMonth,
+    ytdEndMonth: cfg.ytdEndMonth,
+    bayiler: Object.keys(result.bayiForecasts),
+    catalog: result.catalog.length,
+    lansmanSku: result.lansmanPlans.length,
+    totalOcakSellInUnit: result.ozet.unit.TOTAL.sellIn[1],
+    totalOcakSellOutUnit: result.ozet.unit.TOTAL.sellOut[1]
+  };
+}
 
 const uploadDir = path.join(__dirname, 'uploads');
 const outputDir = path.join(__dirname, 'output');
@@ -140,24 +171,118 @@ app.post(
       const outPath = path.join(outputDir, outName);
       await writeForecastWorkbook(result, outPath);
 
+      pruneJobs();
+      const jobId = crypto.randomUUID();
+      jobs.set(jobId, { result, inputs, createdAt: Date.now() });
+
       res.json({
         ok: true,
+        jobId,
         downloadUrl: `/api/download/${outName}`,
-        summary: {
-          brand,
-          donem: `${baseYear}/${forecastYear}`,
-          selectedBayiler: bayiler,
-          workMonths,
-          asOfMonth: result.config.asOfMonth,
-          ytdEndMonth: result.config.ytdEndMonth,
-          bayiler: Object.keys(result.bayiForecasts),
-          catalog: result.catalog.length,
-          lansmanSku: result.lansmanPlans.length,
-          totalOcakSellInUnit: result.ozet.unit.TOTAL.sellIn[1],
-          totalOcakSellOutUnit: result.ozet.unit.TOTAL.sellOut[1]
-        },
-        data: shapeForecast(result)
+        summary: summaryFromResult(result, brand, bayiler, workMonths),
+        data: shapeForecast(result, { mode: 'preview' })
       });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ ok: false, error: err.message || String(err) });
+    }
+  }
+);
+
+async function respondJobWorkbook(res, jobId, job, extra = {}) {
+  const brand = (job.result.config && job.result.config.brand) || 'MARKA';
+  const outName = `forecast-${brand}-${Date.now()}.xlsx`;
+  const outPath = path.join(outputDir, outName);
+  await writeForecastWorkbook(job.result, outPath);
+  job.createdAt = Date.now();
+
+  const bayiler = job.result.config.bayiler || Object.keys(job.result.bayiForecasts);
+  const workMonths = job.result.config.workMonths || [];
+
+  res.json({
+    ok: true,
+    jobId,
+    downloadUrl: `/api/download/${outName}`,
+    summary: summaryFromResult(job.result, brand, bayiler, workMonths),
+    data: shapeForecast(job.result, { mode: 'preview' }),
+    ...extra
+  });
+}
+
+app.get('/api/jobs/:id/sheet/:sheet', (req, res) => {
+  try {
+    pruneJobs();
+    const job = jobs.get(req.params.id);
+    if (!job) {
+      return res.status(404).json({ ok: false, error: 'Oturum bulunamadı. Lütfen Excel’i yeniden üretin.' });
+    }
+    const payload = shapeSheet(job.result, decodeURIComponent(req.params.sheet));
+    res.json({ ok: true, jobId: req.params.id, ...payload });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || String(err) });
+  }
+});
+
+app.post('/api/jobs/:id/apply', async (req, res) => {
+  try {
+    pruneJobs();
+    const job = jobs.get(req.params.id);
+    if (!job) {
+      return res.status(404).json({ ok: false, error: 'Oturum bulunamadı. Lütfen Excel’i yeniden üretin.' });
+    }
+
+    const edits = {
+      actuals: Array.isArray(req.body.actuals) ? req.body.actuals : [],
+      forecasts: Array.isArray(req.body.forecasts) ? req.body.forecasts : [],
+      lansman: Array.isArray(req.body.lansman) ? req.body.lansman : []
+    };
+
+    applyEdits(job, edits);
+    await respondJobWorkbook(res, req.params.id, job);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: err.message || String(err) });
+  }
+});
+
+app.post(
+  '/api/jobs/:id/sellout',
+  upload.fields([
+    { name: 'sellout', maxCount: 1 },
+    { name: 'so', maxCount: 1 }
+  ]),
+  async (req, res) => {
+    try {
+      pruneJobs();
+      const job = jobs.get(req.params.id);
+      if (!job) {
+        return res.status(404).json({ ok: false, error: 'Oturum bulunamadı. Lütfen Excel’i yeniden üretin.' });
+      }
+
+      const file =
+        (req.files && req.files.sellout && req.files.sellout[0]) ||
+        (req.files && req.files.so && req.files.so[0]);
+      if (!file) {
+        return res.status(400).json({ ok: false, error: 'SELL OUT dosyası yükleyin (.csv / .xlsx)' });
+      }
+
+      const month = Number(req.body.month || job.result.config.asOfMonth || 11);
+      const year = req.body.year != null && req.body.year !== ''
+        ? Number(req.body.year)
+        : job.result.config.forecastYear;
+      const kind = String(req.body.kind || 'SO').toUpperCase() === 'SI' ? 'SI' : 'SO';
+
+      const raw = await loadTable(file.path);
+      const salesRows = mapSales(raw, kind);
+      if (!salesRows.length) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Dosyada satış satırı okunamadı. Bayi, referans/barkod, adet, ay kolonlarını kontrol edin.'
+        });
+      }
+
+      const { stats } = applySellOutUpload(job, { salesRows, month, year, kind });
+      await respondJobWorkbook(res, req.params.id, job, { sellout: stats });
     } catch (err) {
       console.error(err);
       res.status(500).json({ ok: false, error: err.message || String(err) });
