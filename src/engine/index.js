@@ -5,13 +5,14 @@ const {
   resolveYtdEndMonth,
   resolveBayiler
 } = require('../excel/sheetMaps');
-const { assignAbc } = require('./abcPareto');
+const { resolveAbc } = require('./abcPareto');
 const { computeIndexes } = require('./indexCalc');
 const { buildPriceCalendar } = require('./pricing');
 const { buildBayiForecasts } = require('./bayiForecast');
 const { buildLansmanPlan } = require('./lansman');
 const { buildSiparis } = require('./siparis');
 const { buildTotal, buildOzet } = require('./ozetTotal');
+const { prepareCatalogWithStock } = require('./greyStock');
 
 /**
  * Tüm forecast motorunu çalıştırır.
@@ -29,8 +30,14 @@ function runForecastEngine(inputs, config = {}) {
   cfg.lansmanRatio = cfg.lansmanRatio != null ? cfg.lansmanRatio : 0.8;
   cfg.siparisHorizonMonths = 3; // sabit kural
 
-  const catalog = (inputs.catalog || []).map((p) => ({ ...p }));
-  assignAbc(catalog, [...(inputs.so2026 || []), ...(inputs.si2026 || [])], cfg);
+  const prepared = prepareCatalogWithStock(inputs.catalog || [], inputs.stok || []);
+  const catalog = prepared.catalog;
+  const stockCheck = prepared.stockCheck;
+  const abcInfo = resolveAbc(
+    catalog,
+    [...(inputs.so2026 || []), ...(inputs.si2026 || [])],
+    cfg
+  );
 
   const indexes = computeIndexes(
     catalog,
@@ -71,6 +78,8 @@ function runForecastEngine(inputs, config = {}) {
   return {
     config: cfg,
     catalog,
+    stockCheck,
+    abc: abcInfo.meta,
     indexes,
     pricesByRef,
     bayiForecasts,

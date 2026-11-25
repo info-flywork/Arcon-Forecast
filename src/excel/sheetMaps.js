@@ -106,7 +106,10 @@ const DEFAULT_CONFIG = {
   siparisHorizonMonths: 3,
   /** ABC Pareto eşikleri sabit */
   abcAThreshold: 0.8,
-  abcBThreshold: 0.95
+  abcBThreshold: 0.95,
+  /** Pareto yenileme periyodu (ay) */
+  abcTtlMonths: 6,
+  forceAbcRefresh: false
 };
 
 /** Index YTD son ayı: asOfMonth verilirse bir önceki ay (min 1, max 12) */

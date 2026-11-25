@@ -3,143 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ARCON Forecast Modülü</title>
+  <title>ARCON Forecast Çalışması</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="page">
-    <header class="hero">
+  <div class="page hub-page" id="hub-root">
+    <header class="hero hero-compact">
       <p class="brand">ARCON</p>
-      <h1>Forecast Modülü</h1>
-      <p class="lead">Katalog, index, SO/SI ve lansman girdilerini yükleyin; 2027 forecast + sipariş Excel’ini otomatik üretin.</p>
+      <div class="hub-title-row">
+        <div>
+          <h1 id="hub-title">Forecast Çalışması</h1>
+          <p class="lead">Marka seçin, aylık sell-out yükleyin, geçmiş ayları dondurulmuş haliyle inceleyin.</p>
+        </div>
+        <div class="hub-actions">
+          <label class="donem-label hub-year">Dönem
+            <select id="hub-year"></select>
+          </label>
+          <a class="btn-secondary" href="/uretim.html">Yeni dönem hesapla</a>
+        </div>
+      </div>
     </header>
 
     <main>
-      <form id="forecast-form" class="panel">
-        <section>
-          <div class="section-head">
-            <h2>Ayarlar</h2>
-            <div class="donem-wrap">
-              <label class="donem-label">Dönem
-                <select name="donem" id="donem-select" title="Baz yıl / Forecast yılı">
-                  <option value="2026/2027" selected>2026/2027</option>
-                </select>
-              </label>
-              <button type="button" class="donem-next" id="donem-next" title="Sonraki dönemi aç">Yeni dönem</button>
-            </div>
-          </div>
-          <div class="grid settings">
-            <label>Marka
-              <select name="brand">
-                <option value="LA PRAIRIE">La Prairie</option>
-                <option value="SISLEY" selected>Sisley</option>
-                <option value="GIVENCHY">Givenchy</option>
-                <option value="DOLCE&GABBANA">Dolce&amp;Gabbana</option>
-                <option value="HERMES">Hermès</option>
-                <option value="CAROLINA HERRERA">Carolina Herrera</option>
-                <option value="RABANNE">Rabanne</option>
-                <option value="SENSAI">Sensai</option>
-                <option value="JEAN PAUL GAULTIER">Jean Paul Gaultier</option>
-              </select>
-            </label>
-            <div class="field multi-dd" id="bayi-multi">
-              <span class="field-label">Bayi</span>
-              <button type="button" class="multi-trigger" id="bayi-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="bayi-summary">5 bayi seçili</span>
-              </button>
-              <div class="multi-panel" id="bayi-panel" hidden role="listbox" aria-multiselectable="true">
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="BEYMEN" checked /> Beymen</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="SEPHORA" checked /> Sephora</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="SEVİL" checked /> Sevil</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="BOYNER" /> Boyner</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="COMMUNITE" checked /> Communite</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="DİĞER" checked /> Diğer bayiler</label>
-              </div>
-            </div>
-            <div class="field multi-dd" id="month-multi">
-              <span class="field-label">Çalışma ayları</span>
-              <button type="button" class="multi-trigger" id="month-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="month-summary">2026 - 11</span>
-              </button>
-              <div class="multi-panel" id="month-panel" hidden role="listbox" aria-multiselectable="true">
-                <!-- 2026-01 … 2027-12, JS ile doldurulur; max 4 seçim -->
-              </div>
-            </div>
-            <label>1. Zam ayı <input name="zam1Month" type="number" min="1" max="12" value="2" /></label>
-            <label>1. Zam oranı <input name="zam1Factor" type="number" step="0.01" value="1.03" /></label>
-            <label>2. Zam ayı <input name="zam2Month" type="number" min="1" max="12" value="7" /></label>
-            <label>2. Zam oranı <input name="zam2Factor" type="number" step="0.01" value="1.03" /></label>
-            <label>Sipariş başlangıç ayı <input name="siparisStartMonth" type="number" min="1" max="12" value="7" /></label>
-          </div>
-        </section>
+      <nav id="brand-tabs" class="brand-tabs" aria-label="Markalar"></nav>
+      <p id="hub-status" class="status" aria-live="polite"></p>
 
-        <section>
-          <div class="grid files">
-            <label>Marka dosyası/katalogu <input type="file" name="catalog" accept=".csv,.xlsx" /></label>
-            <label>INDEX DATA (SO) <input type="file" name="indexData" accept=".csv,.xlsx" /></label>
-            <label>INDEX DATA SI <input type="file" name="indexDataSi" accept=".csv,.xlsx" /></label>
-            <label id="label-so">SO 2026 <input type="file" name="so2026" accept=".csv,.xlsx" /></label>
-            <label id="label-si">SI 2026 <input type="file" name="si2026" accept=".csv,.xlsx" /></label>
-            <label>Bayi Noktaları <input type="file" name="noktalar" accept=".csv,.xlsx" /></label>
-            <label>Lansman planı <input type="file" name="lansman" accept=".csv,.xlsx" /></label>
-            <label>Depo stok <input type="file" name="stok" accept=".csv,.xlsx" /></label>
-            <label>Sipariş özet (POSM) <input type="file" name="sipOzet" accept=".csv,.xlsx" /></label>
-          </div>
-        </section>
+      <section id="hub-empty" class="panel hub-empty hidden">
+        <h2 id="hub-empty-title">Henüz yıllık forecast yok</h2>
+        <p>Bu marka için seçili dönemde çalışma oluşturulmamış. Kasımda yıllık üretimi bir kez çalıştırın.</p>
+        <a id="hub-empty-cta" class="btn-primary" href="/uretim.html">Yıllık forecast üret</a>
+      </section>
 
-        <div class="actions">
-          <button type="submit" id="btn-generate">Excel üret</button>
-          <span id="status" class="status" aria-live="polite"></span>
-        </div>
-      </form>
-
-      <section id="result" class="panel result hidden">
-        <div class="result-head">
-          <h2>Excel önizleme</h2>
-          <div class="result-actions">
-            <a id="download" class="btn-download" href="#" download>Excel indir</a>
-            <button type="button" id="btn-edit" class="btn-secondary">Düzenle</button>
-            <button type="button" id="btn-save-edits" class="btn-primary hidden">Kaydet ve Excel yenile</button>
-            <button type="button" id="btn-cancel-edits" class="btn-secondary hidden">İptal</button>
-          </div>
-        </div>
-        <p class="preview-lead">Sheet sekmelerinden tabloyu inceleyin; tam dosya için Excel indir.</p>
-        <p id="edit-hint" class="edit-hint hidden">Sonraki 3 ay forecast ve lansman tarihi düzenlenebilir. Aylık gerçekleşen için aşağıdaki SELL OUT yüklemesini kullanın.</p>
-
-        <div id="sellout-bar" class="sellout-bar hidden">
-          <div class="sellout-title">Aylık SELL OUT</div>
-          <label class="sellout-field">Ay
-            <select id="sellout-month"></select>
-          </label>
-          <label class="sellout-field">Yıl
-            <input id="sellout-year" type="number" min="2020" max="2040" step="1" />
-          </label>
-          <label class="sellout-field grow">Dosya
-            <input id="sellout-file" type="file" accept=".csv,.xlsx" />
-          </label>
-          <button type="button" id="btn-sellout" class="btn-primary">Sell-out işle</button>
-          <span id="sellout-status" class="status" aria-live="polite"></span>
-        </div>
-
-        <div id="summary-strip" class="summary-strip"></div>
-
-        <div id="tabs" class="tabs"></div>
-
-        <div class="viewer-bar">
-          <div class="metric-toggle" id="metric-toggle">
-            <label class="radio"><input type="radio" name="metric" value="soF" checked /> SO Adet</label>
-            <label class="radio"><input type="radio" name="metric" value="siF" /> SI Adet</label>
-            <label class="radio"><input type="radio" name="metric" value="soFc" /> SO Ciro</label>
-            <label class="radio"><input type="radio" name="metric" value="siFc" /> SI Ciro</label>
-          </div>
-          <div class="viewer-filter">
-            <input type="search" id="sku-filter" placeholder="Ürün / referans ara…" />
-            <label class="radio"><input type="checkbox" id="only-nonzero" checked /> Sadece dolu satırlar</label>
-            <span id="row-count" class="status"></span>
-          </div>
-        </div>
-
-        <div id="grid" class="grid-wrap"></div>
+      <section id="hub-months" class="hub-months hidden">
+        <div class="hub-meta" id="hub-meta"></div>
+        <div class="month-grid" id="month-grid"></div>
       </section>
     </main>
   </div>

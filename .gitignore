@@ -1,6 +1,9 @@
 node_modules/
 uploads/
 output/
+data/pareto/
+data/jobs/
+data/workspaces/
 .DS_Store
 *.log
 .env

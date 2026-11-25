@@ -342,7 +342,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 }
 
 /* ===== Forecast viewer ===== */
-.result-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.result-head { display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
 .result-head h2 { margin: 0; }
 .result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .result-actions .download { margin-top: 0; }
@@ -369,12 +369,25 @@ button:disabled { opacity: 0.5; cursor: wait; }
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
-  margin: 14px 0 4px;
+  margin: 0 0 12px;
   padding: 14px;
+  justify-content: flex-start;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
+.sellout-bar .btn-download {
+  margin-left: auto;
+}
+.sellout-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+.sellout-fields.hidden { display: none; }
+.sellout-title.hidden { display: none; }
 .sellout-bar.hidden { display: none; }
 .sellout-title {
   width: 100%;
@@ -387,25 +400,59 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .sellout-field {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  font-size: 0.8rem;
-  color: var(--muted);
   margin: 0;
   padding: 0;
+  flex: 0 0 132px;
+  width: 132px;
 }
-.sellout-field.grow { flex: 1 1 220px; min-width: 180px; }
+.sellout-field.grow {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 220px;
+}
+.sellout-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.2;
+  text-align: left;
+  padding: 0;
+  margin: 0;
+}
 .sellout-field select,
 .sellout-field input[type="number"],
 .sellout-field input[type="file"] {
+  box-sizing: border-box;
+  width: 100%;
   border: 1px solid var(--line);
   background: #ffffff;
   color: var(--ink);
   border-radius: 10px;
   padding: 8px 10px;
   font: inherit;
+  margin: 0;
 }
-#btn-sellout { padding: 10px 16px; font-size: 0.86rem; white-space: nowrap; }
-.page.result-wide { max-width: 1280px; }
+.sellout-field input[type="file"] {
+  padding: 7px 10px;
+}
+#btn-sellout {
+  padding: 10px 16px;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  align-self: flex-end;
+  height: 40px;
+}
+.page.result-wide { max-width: min(1480px, 96vw); }
+.hero-compact { margin-bottom: 20px; }
+.hero-compact h1 { font-size: clamp(1.35rem, 2.8vw, 1.85rem); margin-bottom: 8px; }
+.nav-back { margin: 12px 0 0; }
+.nav-back a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); }
+.nav-back a:hover { border-color: #111; }
+.last-session { margin-top: 16px; }
+.last-session a { color: var(--ink); font-weight: 600; }
 table.grid-table td.editable { padding: 2px 4px; background: #f3f3f3; }
 table.grid-table td.editable.current-actual { outline: 1px solid rgba(0,0,0,0.35); }
 table.grid-table input.cell-edit {
@@ -433,15 +480,97 @@ table.grid-table th.edit-col { color: #111; }
   border-radius: 999px; padding: 6px 12px; font-size: 0.86rem; color: var(--ink);
 }
 .chip em { color: var(--muted); font-style: normal; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.stock-alert {
+  margin: 8px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.stock-alert.hidden { display: none; }
+.stock-alert summary { cursor: pointer; font-weight: 600; }
+.stock-alert ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+.stock-alert code { font-size: 0.8rem; }
+table.grid-table tr.grey-sku td { color: #808080; }
+table.grid-table tr.grey-sku td.ref { color: #808080; background: #f5f5f5; }
+table.grid-table tbody tr.grey-sku:nth-child(even) td { background: #f3f3f3; }
+table.grid-table tbody tr.grey-sku:nth-child(even) td.ref { background: #f3f3f3; }
 
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-.tabs .tab {
-  background: var(--surface); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 9px;
-  padding: 7px 14px; font-size: 0.86rem; font-weight: 600;
+.tabs .tab,
+.tabs button.tab {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
-.tabs .tab:hover { background: #eeeeee; color: var(--ink); filter: none; }
-.tabs .tab.active { background: #111111; color: #ffffff; border-color: #111111; }
+.tabs .tab:hover,
+.tabs button.tab:hover { background: #eeeeee; color: var(--ink); filter: none; }
+.tabs .tab.active,
+.tabs button.tab.active { background: #111111; color: #ffffff; border-color: #111111; }
+
+/* Excel şablon sheet sekmeleri — global button stilini ezer */
+.tabs.tabs-sheet {
+  gap: 0;
+  border-bottom: 3px solid #7cba2a;
+  padding-bottom: 0;
+  margin: 12px 0 0;
+  background: #e9edf1;
+  border-radius: 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.tabs.tabs-sheet .tab,
+.tabs.tabs-sheet button.tab,
+.tabs.tabs-sheet button.tab.tab-sheet {
+  background: #e9edf1 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  color: #333 !important;
+  padding: 11px 14px 9px !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: none !important;
+  filter: none !important;
+}
+.tabs.tabs-sheet .tab:hover,
+.tabs.tabs-sheet button.tab:hover {
+  background: #dde3e9 !important;
+  color: #111 !important;
+  filter: none !important;
+}
+.tabs.tabs-sheet .tab.active,
+.tabs.tabs-sheet button.tab.active,
+.tabs.tabs-sheet button.tab.tab-sheet.active {
+  background: #ffffff !important;
+  color: #1a66c8 !important;
+  border: none !important;
+  box-shadow: inset 0 -3px 0 #7cba2a !important;
+  position: relative;
+  z-index: 1;
+}
+.tabs.tabs-sheet .tab-caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid #666;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.tabs.tabs-sheet .tab.active .tab-caret { border-top-color: #1a66c8; }
 
 .viewer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .metric-toggle, .viewer-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -450,7 +579,8 @@ table.grid-table th.edit-col { color: #111; }
 #sku-filter { width: 220px; padding: 8px 12px; }
 input[type="search"] { border: 1px solid var(--line); background: #ffffff; color: var(--ink); border-radius: 10px; font: inherit; }
 
-.grid-wrap { overflow: auto; max-height: 68vh; border: 1px solid var(--line); border-radius: 12px; background: #ffffff; }
+.grid-wrap { overflow: visible; max-height: none; border: 1px solid var(--line); border-radius: 12px; background: #ffffff; }
+.grid-wrap:has(.ozet-wrap) { overflow: visible; max-height: none; }
 table.grid-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.8rem; white-space: nowrap; }
 table.grid-table th, table.grid-table td { padding: 6px 9px; border-bottom: 1px solid var(--line); text-align: left; }
 table.grid-table thead th {
@@ -472,3 +602,350 @@ table.grid-table tr.foot td { font-weight: 700; background: #ececec; border-top:
 table.grid-table tr.grp td { border-top: 1px solid rgba(0,0,0,0.18); }
 .abc { text-align: center; font-weight: 700; }
 .abc-A { color: #111111; } .abc-B { color: #555555; } .abc-C { color: #888888; }
+
+/* ---- ÖZET sheet (Sisley şablon birebir) ---- */
+.ozet-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-bottom: 8px;
+  width: 100%;
+}
+.grid-wrap:has(.ozet-wrap) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+table.ozet-sheet {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.78rem;
+  font-family: Arial, "IBM Plex Sans", sans-serif;
+  color: #000;
+  background: #fff;
+}
+table.ozet-sheet th,
+table.ozet-sheet td {
+  border: 1px solid #000;
+  padding: 5px 4px;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+table.ozet-sheet thead th {
+  background: #fff;
+  font-weight: 700;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+table.ozet-sheet th.ozet-kind {
+  text-align: left;
+  width: 7%;
+  font-weight: 700;
+}
+table.ozet-sheet th.ozet-tur-h { width: 7%; }
+table.ozet-sheet th.ozet-m { width: 6.6%; }
+table.ozet-sheet td.ozet-bayi {
+  font-weight: 700;
+  text-align: center;
+}
+table.ozet-sheet td.ozet-tur {
+  text-align: left;
+  font-weight: 600;
+  padding-left: 8px;
+}
+table.ozet-sheet td.ozet-num {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+table.ozet-sheet td.ozet-tot { font-weight: 700; }
+table.ozet-sheet tr.ozet-band-a td { background: #d9d9d9; }
+table.ozet-sheet tr.ozet-band-b td { background: #ffffff; }
+table.ozet-sheet tr.ozet-total td {
+  background: #c59400;
+  color: #ffffff;
+  font-weight: 700;
+}
+table.ozet-sheet tr.ozet-total td.ozet-bayi,
+table.ozet-sheet tr.ozet-total td.ozet-tur {
+  color: #ffffff;
+}
+
+/* ---- Hub: marka + aylar ---- */
+.hub-page { max-width: 1100px; }
+.hub-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.hub-year select { min-width: 140px; }
+.brand-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.brand-tab {
+  background: #fff;
+  color: #111111;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.brand-tab:hover { color: #111111; background: #eee; filter: none; }
+.brand-tab.muted {
+  opacity: 1;
+  color: #333333;
+  border-style: dashed;
+}
+.brand-tab.active,
+.brand-tab.active.muted,
+.brand-tab.active:hover,
+.brand-tab.active.muted:hover {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+  border-style: solid;
+  filter: none;
+}
+.hub-empty { text-align: left; }
+.hub-empty .btn-primary,
+a.btn-primary {
+  display: inline-block;
+  margin-top: 12px;
+  background: #111;
+  color: #fff;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 600;
+}
+a.btn-secondary {
+  display: inline-block;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.hub-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.month-card {
+  text-align: center;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 14px;
+  cursor: pointer;
+  min-height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.month-card:hover { border-color: #111; transform: translateY(-1px); filter: none; }
+.month-name { display: block; font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--ink); }
+.month-sub { display: block; margin-top: 4px; color: var(--muted); font-size: 0.72rem; }
+.month-card.status-done { border-color: rgba(0,0,0,0.35); }
+.month-card.status-open { border-color: #111; box-shadow: 0 0 0 1px #111; }
+.month-card.status-pending { opacity: 0.85; }
+.month-card.status-baseline {
+  background: #ececec;
+  color: var(--ink);
+}
+.month-card.status-baseline .month-name,
+.month-card.status-baseline .month-sub { color: var(--ink); }
+.hub-hint { margin-top: 18px; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+.hub-months.hidden, .hub-empty.hidden { display: none; }
+
+/* ---- Bayi / TOTAL sheet (Excel şablon UI) ---- */
+.bayi-chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 10px 4px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.bayi-chrome-left, .bayi-chrome-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.bayi-logo {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.bayi-star { color: #e67a00; font-size: 1.1rem; margin-left: 2px; }
+.bayi-firma {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #f3d5b0;
+  border: 1px solid #e0b882;
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-width: 140px;
+}
+.bayi-firma-label { font-size: 0.7rem; color: #666; }
+.bayi-firma strong { font-size: 0.95rem; }
+.bayi-badge {
+  background: #f6e08a;
+  border: 1px solid #e0c85a;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.bayi-ay {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-width: 88px;
+}
+.bayi-ay span { font-size: 0.7rem; color: #666; }
+.bayi-ay strong { font-size: 1rem; }
+.bayi-sheet-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #cfcfcf;
+  background: #fff;
+}
+table.bayi-sheet {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.72rem;
+  font-family: Arial, "IBM Plex Sans", sans-serif;
+  color: #111;
+}
+table.bayi-sheet th,
+table.bayi-sheet td {
+  border: 1px solid #c8c8c8;
+  padding: 4px 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+table.bayi-sheet thead th {
+  background: #e8e8e8;
+  font-weight: 700;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+table.bayi-sheet th.bayi-mh {
+  background: #dedede;
+  font-size: 0.7rem;
+}
+table.bayi-sheet th.bayi-sub {
+  background: #f0f0f0;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #444;
+}
+table.bayi-sheet td.urun {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+table.bayi-sheet td.ref { font-weight: 600; text-align: left; }
+table.bayi-sheet td.bayi-meta,
+table.bayi-sheet td.bayi-durum { text-align: center; }
+table.bayi-sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.bayi-sheet tr.bayi-group td {
+  background: #f3d5b0;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: left;
+  padding: 6px 10px;
+  border-color: #e0b882;
+}
+table.bayi-sheet tr.bayi-row td,
+table.bayi-sheet tr.bayi-stripe td { background: #ffffff; }
+table.bayi-sheet tr.bayi-row:hover td { background: #f7f7f7; }
+/* Excel HTML önizleme: ürün satırları beyaz */
+table.xlsx-table tr.xlsx-product td {
+  background: #ffffff !important;
+}
+table.xlsx-table tr.xlsx-product td[data-keep-fill="1"] {
+  /* özel dolgu korunur (gri SKU vb.) — inline style */
+}
+table.bayi-sheet tr.grey-sku td { color: #808080; }
+table.bayi-sheet td.bayi-f { font-weight: 600; }
+.grid-wrap:has(.bayi-sheet-wrap),
+.grid-wrap:has(.bayi-chrome) {
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-height: none;
+}
+
+/* Excel sheet HTML önizleme — stiller hücre inline CSS’ten gelir */
+.xlsx-sheet {
+  width: 100%;
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #d0d0d0;
+}
+table.xlsx-table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-family: Calibri, Arial, "IBM Plex Sans", sans-serif;
+  font-size: 11px;
+  color: #111;
+  background: #fff;
+}
+table.xlsx-table td {
+  border: 1px solid #e8e8e8;
+  padding: 2px 5px;
+  white-space: nowrap;
+  vertical-align: middle;
+  text-align: center;
+  line-height: 1.25;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-wrap:has(.xlsx-sheet) {
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-height: none;
+}

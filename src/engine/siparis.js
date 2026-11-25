@@ -1,6 +1,7 @@
 'use strict';
 
 const { DEFAULT_CONFIG } = require('../excel/sheetMaps');
+const { isGrey } = require('./greyStock');
 
 /**
  * 3 aylık sipariş ihtiyacı:
@@ -27,10 +28,11 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
 
   return catalog.map((product) => {
     const key = product.referans1 || product.barkod1;
+    const grey = isGrey(product);
     const stokBase = stokMap.get(key) || stokMap.get(product.barkod1) || {
-      depoStok: 0,
-      yoldaki: 0,
-      testerStok: 0
+      depoStok: product.depoStok || 0,
+      yoldaki: product.yoldaki || 0,
+      testerStok: product.testerStok || 0
     };
     const lans = lansmanByRef.get(key);
     // Lansman %20 depoda kalır → sipariş hesabında stoka eklenir
@@ -72,9 +74,9 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
       }
       const depo = stok.depoStok || 0;
       const yoldaki = stok.yoldaki || 0;
-      const siparisFc = Math.max(0, Math.round(needFc - depo - yoldaki));
-      const siparisSo = Math.max(0, Math.round(needSo - depo - yoldaki));
-      // gelen/giden karşılama (girdi yoksa forecast vs sipariş proxy)
+      // Gri ürün: yeniden sipariş yok
+      const siparisFc = grey ? 0 : Math.max(0, Math.round(needFc - depo - yoldaki));
+      const siparisSo = grey ? 0 : Math.max(0, Math.round(needSo - depo - yoldaki));
       const giden = needFc;
       const gelen = depo + yoldaki + siparisFc;
       const karsilama = giden > 0 ? (gelen / giden) * 100 : 0;
@@ -98,7 +100,6 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
       stok,
       months,
       orders,
-      // özet: startMonth
       primary: orders[startMonth]
     };
   });

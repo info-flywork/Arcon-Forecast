@@ -4,6 +4,22 @@ const fs = require('fs');
 const path = require('path');
 const { AYLAR, PRODUCT_START_ROW, SECTIONS, monthBlockStart } = require('./sheetMaps');
 const { loadTemplate, getTemplatePath } = require('./loadTemplate');
+const { isGrey, sortAktifThenGrey } = require('../engine/greyStock');
+
+const GREY_FONT = { color: { argb: 'FF808080' } };
+const GREY_FILL = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFF0F0F0' }
+};
+
+function styleGreyMetaRow(ws, row, maxCol = 14) {
+  for (let c = 1; c <= maxCol; c++) {
+    const cell = ws.getCell(row, c);
+    cell.font = { ...(cell.font || {}), ...GREY_FONT };
+    cell.fill = GREY_FILL;
+  }
+}
 
 function num(x) {
   const n = Number(x);
@@ -116,8 +132,9 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
 
   const refMap = buildRefRowMap(ws);
   let appendAt = nextFreeRow(ws);
+  const ordered = sortAktifThenGrey(rows);
 
-  for (const item of rows) {
+  for (const item of ordered) {
     const p = item.product || {};
     const key = p.referans1 || p.barkod1;
     if (!key) continue;
@@ -128,6 +145,7 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
     }
 
     writeProductMeta(ws, row, p);
+    if (isGrey(p)) styleGreyMetaRow(ws, row);
     ws.getCell(row, 15).value = num(item.indexYtd);
     ws.getCell(row, 16).value = num(item.index);
 
@@ -213,8 +231,9 @@ function fillTotal(ws, totalRows, bayiForecasts) {
   ws.getCell('M2').value = 12;
   const refMap = buildRefRowMap(ws);
   let appendAt = nextFreeRow(ws);
+  const ordered = sortAktifThenGrey(totalRows || []);
 
-  for (const item of totalRows || []) {
+  for (const item of ordered) {
     const p = item.product || {};
     const key = p.referans1 || p.barkod1;
     if (!key) continue;
@@ -224,6 +243,7 @@ function fillTotal(ws, totalRows, bayiForecasts) {
       refMap.set(String(key).trim(), row);
     }
     writeProductMeta(ws, row, p);
+    if (isGrey(p)) styleGreyMetaRow(ws, row);
     ws.getCell(row, 16).value = num(item.index);
 
     // TOTAL sheet: same block layout as bayi (sums already in item)
@@ -312,11 +332,40 @@ function fillPricing(ws, catalog, pricesByRef, cfg) {
   }
 }
 
+/** SİP. ÖZET — şablon başlık R2, veri R3+ (R1 özet formülleri korunur) */
+function fillSipOzet(ws, rows) {
+  if (!ws) return;
+  const start = 3;
+  const list = rows || [];
+  const oldCount = Math.max(ws.rowCount || start, start);
+  list.forEach((r, i) => {
+    const row = start + i;
+    const vals = [
+      r.faturaAy,
+      r.ocd,
+      r.referans,
+      r.barkod,
+      r.urunAdi,
+      r.sektor,
+      r.sektor1,
+      r.exwork,
+      r.adet,
+      num(r.adet) * num(r.exwork)
+    ];
+    vals.forEach((v, c) => {
+      ws.getCell(row, c + 1).value = v;
+    });
+  });
+  for (let row = start + list.length; row <= oldCount; row++) {
+    for (let c = 1; c <= 10; c++) ws.getCell(row, c).value = null;
+  }
+}
+
 function fillSiparis(ws, siparis) {
   if (!ws) return;
   const refMap = buildRefRowMap(ws, 4, PRODUCT_START_ROW);
   let appendAt = nextFreeRow(ws);
-  siparis.forEach((item) => {
+  sortAktifThenGrey(siparis || []).forEach((item) => {
     const p = item.product || {};
     const key = p.referans1 || p.barkod1;
     if (!key) return;
@@ -340,6 +389,7 @@ function fillSiparis(ws, siparis) {
     ws.getCell(row, 12).value = num(prim.gelen);
     ws.getCell(row, 13).value = num(prim.giden);
     ws.getCell(row, 14).value = num(prim.karsilamaPct);
+    if (isGrey(p)) styleGreyMetaRow(ws, row, 14);
   });
 }
 
@@ -397,12 +447,8 @@ async function writeForecastWorkbook(result, outputPath) {
     }
   );
 
-  writeTable(
-    wb.getWorksheet('SİP. ÖZET'),
-    ['Faturalama Ayı', 'OCD', 'Referans', 'Barkod', 'Ürün Adı', 'Sektör', 'Sektör1', 'Exwork', 'Adet', 'Euro'],
-    raw.sipOzet || [],
-    (r) => [r.faturaAy, r.ocd, r.referans, r.barkod, r.urunAdi, r.sektor, r.sektor1, r.exwork, r.adet, num(r.adet) * num(r.exwork)]
-  );
+  // SİP. ÖZET: şablon R2 başlık, veri R3’ten — writeTable kullanma (R1 formülleri bozulmasın)
+  fillSipOzet(wb.getWorksheet('SİP. ÖZET'), raw.sipOzet || []);
 
   // 2027 actual kaynakları (şimdilik boş bırak)
 

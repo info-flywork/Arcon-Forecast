@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Excel önizleme — ARCON Forecast</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="page result-wide" id="page-root">
+    <header class="hero hero-compact">
+      <p class="brand">ARCON</p>
+      <h1 id="sonuc-title">Excel önizleme</h1>
+      <p class="lead hidden" id="sonuc-lead"></p>
+      <p class="nav-back"><a id="back-hub" href="/">← Çalışma hub’ı</a></p>
+    </header>
+
+    <main>
+      <p id="status" class="status hidden" aria-live="polite"></p>
+
+      <section id="result" class="panel result">
+        <div id="sellout-bar" class="sellout-bar">
+          <div class="sellout-title">Aylık SELL OUT</div>
+          <div id="sellout-fields" class="sellout-fields">
+            <label class="sellout-field">
+              <span class="sellout-label">Ay</span>
+              <select id="sellout-month"></select>
+            </label>
+            <label class="sellout-field">
+              <span class="sellout-label">Yıl</span>
+              <input id="sellout-year" type="number" min="2020" max="2040" step="1" />
+            </label>
+            <label class="sellout-field grow">
+              <span class="sellout-label">Dosya</span>
+              <input id="sellout-file" type="file" accept=".csv,.xlsx" />
+            </label>
+            <button type="button" id="btn-sellout" class="btn-primary">Sell-out işle</button>
+          </div>
+          <a id="download" class="btn-download" href="#" download>Excel indir</a>
+          <span id="sellout-status" class="status" aria-live="polite"></span>
+        </div>
+
+        <div id="tabs" class="tabs"></div>
+
+        <div id="grid" class="grid-wrap"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
