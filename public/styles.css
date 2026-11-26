@@ -903,8 +903,15 @@ table.bayi-sheet tr.bayi-row:hover td { background: #f7f7f7; }
 table.xlsx-table tr.xlsx-product td {
   background: #ffffff !important;
 }
+table.xlsx-table tr.xlsx-grey td {
+  background: #e8e8e8 !important;
+  color: #666666 !important;
+}
+table.xlsx-table tr.xlsx-lansman td {
+  background: #c5e0b3 !important;
+}
 table.xlsx-table tr.xlsx-product td[data-keep-fill="1"] {
-  /* özel dolgu korunur (gri SKU vb.) — inline style */
+  /* özel dolgu korunur */
 }
 table.bayi-sheet tr.grey-sku td { color: #808080; }
 table.bayi-sheet td.bayi-f { font-weight: 600; }
@@ -933,8 +940,8 @@ table.xlsx-table {
   background: #fff;
 }
 table.xlsx-table td {
-  border: 1px solid #e8e8e8;
-  padding: 2px 5px;
+  border: 1px solid #555555 !important;
+  padding: 3px 6px;
   white-space: nowrap;
   vertical-align: middle;
   text-align: center;
@@ -942,6 +949,9 @@ table.xlsx-table td {
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+table.xlsx-table {
+  border: 1px solid #333333;
 }
 .grid-wrap:has(.xlsx-sheet) {
   border: none;

@@ -3,6 +3,7 @@
 const path = require('path');
 const { readCsv, pick, toNumber, toInt } = require('./csv');
 const { readFirstSheet, readXlsxSheets } = require('./xlsx');
+const { normalizeBayiKey } = require('./bayiMap');
 
 async function loadTable(filePath) {
   if (!filePath) return [];
@@ -14,9 +15,9 @@ async function loadTable(filePath) {
 
 function mapCatalog(rows) {
   return rows.map((r, i) => {
-    let durum = String(pick(r, ['durum', 'status']) || 'AKTİF').toUpperCase();
-    // Şablonda lansman satırları A kolonunda "L" ile işaretli
-    if (durum === 'L') durum = 'AKTİF';
+    // Şablon: AKTİF / L (yeşil lansman) / DELİST|GRİ …
+    let durum = String(pick(r, ['durum', 'status']) || 'AKTİF').trim().toLocaleUpperCase('tr-TR');
+    if (durum === 'LANSMAN') durum = 'L';
     return {
       id: i + 1,
       durum,
@@ -80,13 +81,57 @@ function mapSales(rows, kind) {
   }).filter((x) => x.aySira && (x.referans || x.barkod));
 }
 
+/**
+ * Bayi noktaları — iki format:
+ * 1) Özet: Bayi, Nokta Sayisi
+ * 2) Özcan BAYI_NOKTA: BAYI KODU, BAYI ADI, MAĞAZA KODU, MAĞAZA ADI (mağaza satırları → agregasyon)
+ */
 function mapNoktalar(rows) {
-  return rows.map((r) => ({
-    bayi: String(pick(r, ['bayi', 'firma']) || '').toUpperCase(),
-    noktaSayisi: toInt(pick(r, ['nokta', 'nokta sayisi', 'nokta sayısı', 'magaza', 'mağaza', 'count'])),
-    magazaKodu: pick(r, ['magaza kod', 'mağaza kod', 'kod']),
-    magazaAdi: pick(r, ['magaza', 'mağaza', 'ad'])
-  })).filter((x) => x.bayi);
+  const mapped = (rows || []).map((r) => {
+    const kod = pick(r, ['bayi kodu', 'bayi kod', 'cari kod']);
+    const adi = pick(r, ['bayi adi', 'bayi adı', 'bayi', 'firma']);
+    const magazaKodu = pick(r, ['magaza kodu', 'mağaza kodu', 'magaza kod', 'mağaza kod', 'kod']);
+    const magazaAdi = pick(r, ['magaza adi', 'mağaza adi', 'mağaza adı', 'magaza', 'mağaza', 'ad']);
+    const explicit = toInt(pick(r, ['nokta', 'nokta sayisi', 'nokta sayısı', 'count']));
+    const bayi = normalizeBayiKey(kod, adi) || String(adi || kod || '').toUpperCase();
+    return {
+      bayi,
+      bayiKodu: kod || '',
+      bayiAdi: adi || '',
+      noktaSayisi: explicit > 0 ? explicit : magazaKodu || magazaAdi ? 1 : 0,
+      magazaKodu: magazaKodu || '',
+      magazaAdi: magazaAdi || ''
+    };
+  }).filter((x) => x.bayi);
+
+  // Mağaza satırlarını bayi bazında topla (Özcan formatı)
+  const hasStoreRows = mapped.some((x) => x.magazaKodu || x.magazaAdi);
+  if (!hasStoreRows) return mapped;
+
+  const byBayi = new Map();
+  for (const row of mapped) {
+    if (!byBayi.has(row.bayi)) {
+      byBayi.set(row.bayi, {
+        bayi: row.bayi,
+        noktaSayisi: 0,
+        magazaKodu: '',
+        magazaAdi: '',
+        stores: new Set()
+      });
+    }
+    const agg = byBayi.get(row.bayi);
+    const sid = row.magazaKodu || row.magazaAdi || `${row.bayi}-${agg.noktaSayisi}`;
+    if (!agg.stores.has(sid)) {
+      agg.stores.add(sid);
+      agg.noktaSayisi += row.noktaSayisi > 0 ? row.noktaSayisi : 1;
+    }
+  }
+  return [...byBayi.values()].map(({ bayi, noktaSayisi }) => ({
+    bayi,
+    noktaSayisi,
+    magazaKodu: '',
+    magazaAdi: ''
+  }));
 }
 
 function mapLansman(rows) {
@@ -101,14 +146,33 @@ function mapLansman(rows) {
   })).filter((x) => x.referans || x.barkod);
 }
 
-function mapStok(rows) {
-  return rows.map((r) => ({
-    referans: pick(r, ['referans', 'stok kodu', 'arcon referans']),
-    barkod: pick(r, ['barkod', 'arcon barkod']),
-    depoStok: toNumber(pick(r, ['depo stok', 'stok', 'adet', 'qty'])),
-    yoldaki: toNumber(pick(r, ['yoldaki', 'gelen', 'transit'])),
-    testerStok: toNumber(pick(r, ['tester stok', 'tester']))
-  })).filter((x) => x.referans || x.barkod);
+/**
+ * Depo stok — iki format:
+ * 1) Referans, Barkod, Depo Stok, Yoldaki, Tester Stok
+ * 2) Özcan STOK: STOKKODU, STOKADI, MARKA, SEKTOR, ENVANTERMIKTARI
+ */
+function mapStok(rows, opts = {}) {
+  const brandFilter = opts.brand ? String(opts.brand).trim().toUpperCase() : '';
+  return (rows || [])
+    .map((r) => {
+      const marka = String(pick(r, ['marka', 'arcon marka']) || '').trim();
+      if (brandFilter && marka && !marka.toUpperCase().includes(brandFilter)) {
+        return null;
+      }
+      return {
+        referans: pick(r, ['stokku', 'stokkodu', 'stok kodu', 'referans', 'arcon referans']),
+        barkod: pick(r, ['barkod', 'arcon barkod']),
+        urunAdi: pick(r, ['stokadi', 'stok adi', 'stok adı', 'ürün', 'urun']),
+        marka,
+        sektor: pick(r, ['sektor', 'sektör']),
+        depoStok: toNumber(
+          pick(r, ['envantermiktari', 'envanter miktari', 'envanter miktarı', 'depo stok', 'stok', 'adet', 'qty'])
+        ),
+        yoldaki: toNumber(pick(r, ['yoldaki', 'gelen', 'transit'])),
+        testerStok: toNumber(pick(r, ['tester stok', 'tester']))
+      };
+    })
+    .filter((x) => x && (x.referans || x.barkod));
 }
 
 function mapSipOzet(rows) {
@@ -169,7 +233,7 @@ function salesFromIndex(indexRows = []) {
 }
 
 /**
- * @param {object} files - { catalog, indexData, indexDataSi, so2026, si2026, noktalar, lansman, stok, sipOzet }
+ * @param {object} files - { catalog, indexData, indexDataSi, so2026, si2026, noktalar, lansman, stok, sipOzet, brand? }
  */
 async function parseAllInputs(files = {}) {
   const [
@@ -208,6 +272,7 @@ async function parseAllInputs(files = {}) {
   if (so2026.length < 20 && indexData.length) so2026 = salesFromIndex(indexData);
   if (si2026.length < 20 && indexDataSi.length) si2026 = salesFromIndex(indexDataSi);
 
+  const brand = files.brand || files.marka || '';
   return {
     catalog,
     indexData,
@@ -216,7 +281,7 @@ async function parseAllInputs(files = {}) {
     si2026,
     noktalar: mapNoktalar(noktaRaw),
     lansman: mapLansman(lansmanRaw),
-    stok: mapStok(stokRaw),
+    stok: mapStok(stokRaw, { brand }),
     sipOzet: mapSipOzet(sipOzetRaw)
   };
 }

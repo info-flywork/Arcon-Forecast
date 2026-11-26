@@ -298,7 +298,7 @@ app.post(
         req.body.forceAbcRefresh === 'true' ||
         req.body.forceAbcRefresh === 'on';
 
-      const inputs = await parseAllInputs(files);
+      const inputs = await parseAllInputs({ ...files, brand });
       if (!inputs.catalog.length) {
         return res.status(400).json({
           ok: false,

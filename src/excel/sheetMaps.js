@@ -75,12 +75,30 @@ const LANSMAN = {
   bayiToOffset: 12 // unit bloğundan 12 kolon sonra T/O
 };
 
-/** SRP,WHS: O=2026 PSF, P..AA aylık PSF; AC=2026 WHS, AD..AO aylık WHS */
+/**
+ * SİPARİŞ aylık bloklar (şablon tüm bloklarda "Ocak" yazar — yeniden etiketle).
+ * Her blok: SI Adet Forecast → … → Tester Sipariş EURO (21 kolon).
+ * Sonrası: Depo Stok+eylül … 2025/2026 FY + Gelen/Giden/%
+ */
+const SIPARIS = {
+  monthBlockStarts: [25, 46, 67, 88, 109, 130, 151, 172, 193, 214, 235, 256],
+  monthBlockWidth: 21,
+  /** blok içi: 0=SI Adet Forecast, 18=Tester Sipariş EURO (AP/AQ YD) */
+  summaryStart: 278, // JR Depo Stok+eylül
+  lastCol: 429 // PM
+};
+
+/** SRP,WHS: O=2026 PSF, P..AA aylık PSF; AC=2026 WHS, AD..AO aylık WHS; AW–AY TSF/PSF */
 const PRICING = {
   psf2026: 15,
   psfMonthStart: 16, // P = Ocak 2027
   whs2026: 29,
   whsMonthStart: 30,
+  tsf: 49, // AW
+  psfKdvSiz: 50, // AX  PSF (kdv siz)
+  psf: 51, // AY  PSF (KDV dahil)
+  psfKdvFactorCell: 'AX5', // 1.2
+  tsfDivisor: 1.4, // TSF = PSF(kdv siz) / 1.4
   zam1Cell: 'Q5',
   zam2Cell: 'V5',
   defaultZam1Month: 2,
@@ -102,6 +120,12 @@ const DEFAULT_CONFIG = {
   /** Zam marka Excel'inden gelir; varsayılan tahmin */
   zam1: { month: 2, factor: 1.03 },
   zam2: { month: 7, factor: 1.03 },
+  /** Sisley şablon sabitleri: CK$4, I$3, EY$4, AX5 */
+  soToDiscount: 0.08,
+  siToDiscount: 0.03,
+  soToSiFactor: 1,
+  psfKdvFactor: 1.2,
+  tsfDivisor: 1.4,
   /** Sipariş ufku her zaman sabit 3 ay */
   siparisHorizonMonths: 3,
   /** ABC Pareto eşikleri sabit */
@@ -139,6 +163,7 @@ module.exports = {
   PRODUCT_COLS,
   SECTIONS,
   LANSMAN,
+  SIPARIS,
   PRICING,
   DEFAULT_CONFIG,
   monthBlockStart,

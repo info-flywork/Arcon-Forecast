@@ -2,9 +2,16 @@
 
 const fs = require('fs');
 const path = require('path');
-const { AYLAR, PRODUCT_START_ROW, SECTIONS, monthBlockStart } = require('./sheetMaps');
+const { AYLAR, PRODUCT_START_ROW, SECTIONS, LANSMAN, SIPARIS, PRICING, monthBlockStart } = require('./sheetMaps');
 const { loadTemplate, getTemplatePath } = require('./loadTemplate');
 const { isGrey, sortAktifThenGrey } = require('../engine/greyStock');
+const {
+  indexRatio,
+  siparisEuro,
+  sipOzetToplam,
+  srpTsfPsf,
+  TEMPLATE_CONSTANTS
+} = require('../engine/formulas');
 
 const GREY_FONT = { color: { argb: 'FF808080' } };
 const GREY_FILL = {
@@ -12,12 +19,33 @@ const GREY_FILL = {
   pattern: 'solid',
   fgColor: { argb: 'FFF0F0F0' }
 };
+/** Şablon lansman (DURUM=L): yeşil #C5E0B3 */
+const LANSMAN_FILL = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFC5E0B3' }
+};
 
-function styleGreyMetaRow(ws, row, maxCol = 14) {
+function isLansmanDurum(p) {
+  const d = String((p && p.durum) || '')
+    .trim()
+    .toLocaleUpperCase('tr-TR');
+  return d === 'L' || d === 'LANSMAN';
+}
+
+/** Şablon gri satır: meta + veri kolonları */
+function styleGreyMetaRow(ws, row, maxCol = 280) {
   for (let c = 1; c <= maxCol; c++) {
     const cell = ws.getCell(row, c);
     cell.font = { ...(cell.font || {}), ...GREY_FONT };
     cell.fill = GREY_FILL;
+  }
+}
+
+function styleLansmanRow(ws, row, maxCol = 280) {
+  for (let c = 1; c <= maxCol; c++) {
+    const cell = ws.getCell(row, c);
+    cell.fill = LANSMAN_FILL;
   }
 }
 
@@ -115,13 +143,24 @@ function writeProductMeta(ws, row, p) {
   ws.getCell(row, 13).value = p.abc || '';
 }
 
-function writeMonthBlock(ws, row, startCol, actual, forecast, indexVal, actual2) {
+/**
+ * Şablon ay/YTD bloğu (değer = formül sonucu; logo/openpyxl cached result’ı siler):
+ * Actual | Forecast=ROUND(IF($A="AKTİF",Actual*$P/100,0)) | Index | ActualFY | Index=IFERROR(ActualFY/Forecast*100,"-")
+ */
+function writeMonthBlock(ws, row, startCol, actual, forecast, indexVal, actual2, opts = {}) {
+  const grey = !!opts.grey;
+  const fc = num(forecast);
+
   ws.getCell(row, startCol).value = num(actual);
-  ws.getCell(row, startCol + 1).value = num(forecast);
-  ws.getCell(row, startCol + 2).value = num(indexVal);
+  // Şablon: ROUND(IFERROR(IF($A="AKTİF",V*$P/100,0),0),0) → motor zaten aynı mantıkla fc üretir
+  ws.getCell(row, startCol + 1).value = fc;
+  // Orta indeks: şablonda gri / sıfır forecast → "-"
+  ws.getCell(row, startCol + 2).value = grey || fc === 0 ? '-' : num(indexVal);
+
   if (actual2 != null) {
     ws.getCell(row, startCol + 3).value = num(actual2);
-    ws.getCell(row, startCol + 4).value = num(indexVal);
+    // Şablon: IFERROR(Y/W*100,"-")
+    ws.getCell(row, startCol + 4).value = fc === 0 ? '-' : (num(actual2) / fc) * 100;
   }
 }
 
@@ -144,41 +183,76 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
       refMap.set(String(key).trim(), row);
     }
 
+    const grey = isGrey(p);
+    const lansman = isLansmanDurum(p);
     writeProductMeta(ws, row, p);
-    if (isGrey(p)) styleGreyMetaRow(ws, row);
+    if (grey) styleGreyMetaRow(ws, row);
+    else if (lansman) styleLansmanRow(ws, row);
     ws.getCell(row, 15).value = num(item.indexYtd);
     ws.getCell(row, 16).value = num(item.index);
 
-    // YTD SO unit Q/R
-    writeMonthBlock(ws, row, SECTIONS.soUnit.ytdStart, item.ytd.soActual, item.ytd.soForecast, item.index, null);
-    ws.getCell(row, SECTIONS.soUnit.ytdStart + 3).value = 0;
-    ws.getCell(row, SECTIONS.soUnit.ytdStart + 4).value = num(item.index);
+    const blockOpts = { grey };
+
+    // YTD SO unit Q/R/S/T/U
+    // YTD: şablon SUMIFS(aylık Actual/Forecast) → motor ytd alanları
+    writeMonthBlock(
+      ws, row, SECTIONS.soUnit.ytdStart,
+      item.ytd.soActual, item.ytd.soForecast,
+      item.ytd.soIndex != null ? item.ytd.soIndex : item.index,
+      0, blockOpts
+    );
 
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.soUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.soActual, mon.soForecast, item.index, mon.soActualFy || 0);
+      writeMonthBlock(
+        ws, row, c, mon.soActual, mon.soForecast,
+        mon.soIndex != null ? mon.soIndex : indexRatio(mon.soForecast, mon.soActual),
+        mon.soActualFy || 0, blockOpts
+      );
     }
 
-    writeMonthBlock(ws, row, SECTIONS.soTo.ytdStart, item.ytd.soActualCiro || 0, item.ytd.soForecastCiro || 0, item.index, null);
+    writeMonthBlock(
+      ws, row, SECTIONS.soTo.ytdStart,
+      item.ytd.soActualCiro || 0, item.ytd.soForecastCiro || 0,
+      indexRatio(item.ytd.soForecastCiro, item.ytd.soActualCiro), 0, blockOpts
+    );
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.soTo.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.soActualCiro, mon.soForecastCiro, item.index, 0);
+      writeMonthBlock(
+        ws, row, c, mon.soActualCiro, mon.soForecastCiro,
+        indexRatio(mon.soForecastCiro, mon.soActualCiro), 0, blockOpts
+      );
     }
 
-    writeMonthBlock(ws, row, SECTIONS.siUnit.ytdStart, item.ytd.siActual, item.ytd.siForecast, item.index, null);
+    writeMonthBlock(
+      ws, row, SECTIONS.siUnit.ytdStart,
+      item.ytd.siActual, item.ytd.siForecast,
+      item.ytd.siIndex != null ? item.ytd.siIndex : item.index, 0, blockOpts
+    );
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.siUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.siActual, mon.siForecast, item.index, mon.siActualFy || 0);
+      writeMonthBlock(
+        ws, row, c, mon.siActual, mon.siForecast,
+        mon.siIndex != null ? mon.siIndex : indexRatio(mon.siForecast, mon.siActual),
+        mon.siActualFy || 0, blockOpts
+      );
     }
 
-    writeMonthBlock(ws, row, SECTIONS.siTo.ytdStart, item.ytd.siActualCiro || 0, item.ytd.siForecastCiro || 0, item.index, null);
+    writeMonthBlock(
+      ws, row, SECTIONS.siTo.ytdStart,
+      item.ytd.siActualCiro || 0, item.ytd.siForecastCiro || 0,
+      indexRatio(item.ytd.siForecastCiro, item.ytd.siActualCiro), 0, blockOpts
+    );
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.siTo.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.siActualCiro, mon.siForecastCiro, item.index, 0);
+      writeMonthBlock(
+        ws, row, c, mon.siActualCiro, mon.siForecastCiro,
+        indexRatio(mon.siForecastCiro, mon.siActualCiro), 0, blockOpts
+      );
     }
   }
 }
@@ -242,16 +316,23 @@ function fillTotal(ws, totalRows, bayiForecasts) {
       row = appendAt++;
       refMap.set(String(key).trim(), row);
     }
+    const grey = isGrey(p);
+    const lansman = isLansmanDurum(p);
     writeProductMeta(ws, row, p);
-    if (isGrey(p)) styleGreyMetaRow(ws, row);
+    if (grey) styleGreyMetaRow(ws, row);
+    else if (lansman) styleLansmanRow(ws, row);
     ws.getCell(row, 16).value = num(item.index);
+    const blockOpts = { grey };
 
     // TOTAL sheet: same block layout as bayi (sums already in item)
-    writeMonthBlock(ws, row, SECTIONS.soUnit.ytdStart, item.ytd?.soActual || 0, item.ytd?.soForecast || 0, item.index, null);
+    writeMonthBlock(
+      ws, row, SECTIONS.soUnit.ytdStart,
+      item.ytd?.soActual || 0, item.ytd?.soForecast || 0, item.index, 0, blockOpts
+    );
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.soUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.soActual, mon.soForecast, item.index, 0);
+      writeMonthBlock(ws, row, c, mon.soActual, mon.soForecast, item.index, 0, blockOpts);
       // also expose lansman in Actual2027 slot if present
       if (mon.lansmanUnit) ws.getCell(row, c + 3).value = num(mon.lansmanUnit);
     }
@@ -259,7 +340,7 @@ function fillTotal(ws, totalRows, bayiForecasts) {
     for (let m = 1; m <= 12; m++) {
       const mon = item.months[m] || {};
       const c = monthBlockStart(SECTIONS.siUnit.monthStart, m - 1);
-      writeMonthBlock(ws, row, c, mon.siActual, mon.siForecast, item.index, 0);
+      writeMonthBlock(ws, row, c, mon.siActual, mon.siForecast, item.index, 0, blockOpts);
     }
   }
 }
@@ -270,13 +351,9 @@ function fillLansman(ws, plans, bayiler) {
   const refMap = buildRefRowMap(ws);
   let appendAt = nextFreeRow(ws);
 
-  const bayiStarts = {
-    BEYMEN: 41,
-    COMMUNITE: 65,
-    SEVİL: 89,
-    SEPHORA: 113,
-    DİĞER: 137
-  };
+  // Şablon: TOTAL Q/AC, sonra her bayi UNIT + T/O (12’şer ay)
+  const bayiStarts = { ...LANSMAN.bayiUnitStarts };
+  const toOff = LANSMAN.bayiToOffset || 12;
 
   for (const plan of plans || []) {
     const p = plan.product || {};
@@ -288,30 +365,58 @@ function fillLansman(ws, plans, bayiler) {
       refMap.set(String(key).trim(), row);
     }
     writeProductMeta(ws, row, p);
+    if (isLansmanDurum(p) || plan.lansmanAdet) styleLansmanRow(ws, row);
     ws.getCell(row, 2).value = plan.lansmanTarihi || p.lansmanTarihi || '';
     ws.getCell(row, 15).value = num(plan.lansmanAdet);
     ws.getCell(row, 16).value = num(plan.ratio || 0.8);
 
     for (let m = 1; m <= 12; m++) {
       let total = 0;
-      for (const b of bayiler) total += (plan.byBayiMonth[b] && plan.byBayiMonth[b][m]) || 0;
-      ws.getCell(row, 16 + m).value = total; // TOTAL unit Q..
+      let totalTo = 0;
+      for (const b of bayiler) {
+        total += (plan.byBayiMonth[b] && plan.byBayiMonth[b][m]) || 0;
+        totalTo += (plan.byBayiMonthTo && plan.byBayiMonthTo[b] && plan.byBayiMonthTo[b][m]) || 0;
+      }
+      ws.getCell(row, LANSMAN.totalUnitStart + m - 1).value = total;
+      ws.getCell(row, LANSMAN.totalToStart + m - 1).value = totalTo || total;
     }
 
     for (const b of bayiler) {
       const start = bayiStarts[b];
       if (!start) continue;
       for (let m = 1; m <= 12; m++) {
-        ws.getCell(row, start + m - 1).value = (plan.byBayiMonth[b] && plan.byBayiMonth[b][m]) || 0;
+        const u = (plan.byBayiMonth[b] && plan.byBayiMonth[b][m]) || 0;
+        const t =
+          (plan.byBayiMonthTo && plan.byBayiMonthTo[b] && plan.byBayiMonthTo[b][m]) != null
+            ? plan.byBayiMonthTo[b][m]
+            : u;
+        ws.getCell(row, start + m - 1).value = u;
+        ws.getCell(row, start + toOff + m - 1).value = t;
       }
     }
   }
+}
+
+/** SRP,WHS ay başlığı: Oca-27, Şub-27 … Ara-27 */
+const SRP_AY_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+function srpMonthLabel(month1to12, year) {
+  const yy = String(year != null ? year : 2027).slice(-2);
+  return `${SRP_AY_KISA[month1to12 - 1]}-${yy}`;
 }
 
 function fillPricing(ws, catalog, pricesByRef, cfg) {
   if (!ws) return;
   if (cfg.zam1 && cfg.zam1.factor != null) ws.getCell('Q5').value = cfg.zam1.factor;
   if (cfg.zam2 && cfg.zam2.factor != null) ws.getCell('V5').value = cfg.zam2.factor;
+
+  const fy = Number(cfg.forecastYear) || 2027;
+  // Sadece bu sheet: ay başlıklarını kısalt (PSF P–AA, WHS AD–AO → Aralık)
+  for (let m = 1; m <= 12; m++) {
+    ws.getCell(8, 15 + m).value = srpMonthLabel(m, fy);
+    ws.getCell(8, 29 + m).value = srpMonthLabel(m, fy);
+  }
+  ws.getCell(8, 15).value = '2026 PSF';
+  ws.getCell(8, 29).value = '2026 WHS';
 
   const refMap = buildRefRowMap(ws);
   let appendAt = nextFreeRow(ws);
@@ -327,13 +432,92 @@ function fillPricing(ws, catalog, pricesByRef, cfg) {
     const prices = pricesByRef[key] || { psf: {}, whs: {} };
     ws.getCell(row, 15).value = num(p.psf2026);
     for (let m = 1; m <= 12; m++) ws.getCell(row, 15 + m).value = num(prices.psf[m]);
+    // WHS 2026 + Ocak…Aralık (AD–AO)
     ws.getCell(row, 29).value = num(p.whs2026);
-    for (let m = 1; m <= 12; m++) ws.getCell(row, 29 + m).value = num(prices.whs[m]);
+    for (let m = 1; m <= 12; m++) {
+      const v = prices.whs[m];
+      ws.getCell(row, 29 + m).value = v != null && v !== '' ? num(v) : num(p.whs2026);
+    }
+
+    // AW/AX/AY — şablon: TSF=AY/1.2/1.4, AX=AY/$AX$5
+    const kdvFactor = num(ws.getCell('AX5').value) || TEMPLATE_CONSTANTS.psfKdvFactor;
+    const tsfDiv = PRICING.tsfDivisor || TEMPLATE_CONSTANTS.tsfDivisor;
+    let psfKdvDahil = num(prices.psf && (prices.psf[12] || prices.psf[1]));
+    if (!psfKdvDahil) psfKdvDahil = num(prices.psf2026 || p.psf2026) || 10;
+    const block =
+      prices.tsf != null
+        ? { tsf: prices.tsf, psfKdvSiz: prices.psfKdvSiz, psf: prices.psfKdvDahil || psfKdvDahil }
+        : srpTsfPsf(psfKdvDahil, kdvFactor, tsfDiv);
+    ws.getCell(row, PRICING.tsf).value = block.tsf;
+    ws.getCell(row, PRICING.psfKdvSiz).value = block.psfKdvSiz;
+    ws.getCell(row, PRICING.psf).value = block.psf;
   }
 }
 
-/** SİP. ÖZET — şablon başlık R2, veri R3+ (R1 özet formülleri korunur) */
-function fillSipOzet(ws, rows) {
+/** SİP. ÖZET sağ tablo: SISLEY aylık + Lansman/Marka/Toplam (N–Y) */
+function fillSipOzetRightSummary(ws, list, cfg) {
+  if (!ws) return;
+  const fy = Number(cfg && cfg.forecastYear) || 2027;
+  const AY_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+  ws.getCell(2, 14).value = (cfg && cfg.brand) || 'SISLEY'; // N
+  ws.getCell(2, 15).value = 'Lansman Saleable'; // O
+  ws.getCell(2, 16).value = 'Lansman POSM'; // P
+  ws.getCell(2, 18).value = 'Marka Saleable'; // R
+  ws.getCell(2, 19).value = 'Marka Tester'; // S
+  ws.getCell(2, 21).value = 'Safety Saleable'; // U
+  ws.getCell(2, 22).value = 'Safety Tester'; // V
+  ws.getCell(2, 24).value = 'Toplam Saleable'; // X
+  ws.getCell(2, 25).value = 'Toplam POSM'; // Y
+  ws.getCell('G10').value = 'POSM';
+  ws.getCell('G11').value = 'SALEABLE';
+
+  // Ay bazlı Euro toplamları (Sektör1)
+  const byMonth = {};
+  for (let m = 1; m <= 12; m++) byMonth[m] = { saleable: 0, posm: 0 };
+  for (const r of list || []) {
+    const d = r.faturaAy instanceof Date ? r.faturaAy : r.faturaAy ? new Date(r.faturaAy) : null;
+    const m = d && !Number.isNaN(d.getTime()) ? d.getMonth() + 1 : Number(r.ay) || 0;
+    if (m < 1 || m > 12) continue;
+    const euro = num(r.adet) * num(r.exwork != null ? r.exwork : 1);
+    const s1 = String(r.sektor1 || '').toLocaleUpperCase('tr');
+    if (s1 === 'SALEABLE') byMonth[m].saleable += euro;
+    else if (s1 === 'POSM' || s1.indexOf('POSM') >= 0) byMonth[m].posm += euro;
+  }
+
+  let sumO = 0;
+  let sumP = 0;
+  for (let m = 1; m <= 12; m++) {
+    const row = 2 + m; // R3=Ocak … R14=Aralık
+    const o = +byMonth[m].saleable.toFixed(2);
+    const p = +byMonth[m].posm.toFixed(2);
+    sumO += o;
+    sumP += p;
+    ws.getCell(row, 14).value = `${AY_KISA[m - 1]}-${String(fy).slice(-2)}`;
+    ws.getCell(row, 15).value = o; // Lansman Saleable
+    ws.getCell(row, 16).value = p; // Lansman POSM
+    ws.getCell(row, 18).value = 0; // Marka Saleable
+    ws.getCell(row, 19).value = 0;
+    ws.getCell(row, 21).value = 0;
+    ws.getCell(row, 22).value = 0;
+    ws.getCell(row, 24).value = sipOzetToplam(o, 0, 0); // X = O+R+U
+    ws.getCell(row, 25).value = sipOzetToplam(p, 0, 0); // Y = P+S+V
+  }
+  ws.getCell(15, 14).value = 'Toplam';
+  ws.getCell(15, 15).value = +sumO.toFixed(2);
+  ws.getCell(15, 16).value = +sumP.toFixed(2);
+  ws.getCell(15, 18).value = 0;
+  ws.getCell(15, 19).value = 0;
+  ws.getCell(15, 21).value = 0;
+  ws.getCell(15, 22).value = 0;
+  ws.getCell(15, 24).value = sipOzetToplam(sumO, 0, 0);
+  ws.getCell(15, 25).value = sipOzetToplam(sumP, 0, 0);
+  // Genel toplam (Saleable + POSM)
+  ws.getCell(18, 16).value = +(sumO + sumP).toFixed(2);
+}
+
+/** SİP. ÖZET — şablon başlık R2, veri R3+ (R1 formülleri + sağ özet tablo) */
+function fillSipOzet(ws, rows, cfg) {
   if (!ws) return;
   const start = 3;
   const list = rows || [];
@@ -350,7 +534,7 @@ function fillSipOzet(ws, rows) {
       r.sektor1,
       r.exwork,
       r.adet,
-      num(r.adet) * num(r.exwork)
+      siparisEuro(r.adet, r.exwork != null ? r.exwork : 1) // J = I*H
     ];
     vals.forEach((v, c) => {
       ws.getCell(row, c + 1).value = v;
@@ -359,12 +543,66 @@ function fillSipOzet(ws, rows) {
   for (let row = start + list.length; row <= oldCount; row++) {
     for (let c = 1; c <= 10; c++) ws.getCell(row, c).value = null;
   }
+  fillSipOzetRightSummary(ws, list, cfg || {});
+}
+
+/** SİPARİŞ: COMM LINE (D) + PRODUCT HIERARCHY (E) kullanılmaz — temizle ve gizle */
+function stripSiparisCommHierarchy(ws) {
+  if (!ws) return;
+  ws.getCell(8, 4).value = null;
+  ws.getCell(8, 5).value = null;
+  const maxR = Math.max(ws.rowCount || PRODUCT_START_ROW, PRODUCT_START_ROW);
+  for (let r = 1; r <= maxR; r++) {
+    ws.getCell(r, 4).value = null;
+    ws.getCell(r, 5).value = null;
+  }
+  try {
+    ws.getColumn(4).hidden = true;
+    ws.getColumn(5).hidden = true;
+  } catch (_e) {
+    /* ignore */
+  }
+}
+
+/** Şablondaki 12 ay bloğunda "Ocak" → gerçek ay adı (Şubat…Aralık) */
+function relabelSiparisMonthHeaders(ws) {
+  if (!ws) return;
+  const starts = SIPARIS.monthBlockStarts || [];
+  const width = SIPARIS.monthBlockWidth || 21;
+  for (let i = 0; i < starts.length; i++) {
+    const ay = AYLAR[i];
+    if (!ay) continue;
+    const start = starts[i];
+    const end = start + width - 1;
+    for (let r = 6; r <= 8; r++) {
+      for (let c = start; c <= end; c++) {
+        const cell = ws.getCell(r, c);
+        const v = cell.value;
+        if (v == null) continue;
+        if (typeof v === 'string' && /Ocak/i.test(v)) {
+          cell.value = v.replace(/Ocak/gi, ay.tr);
+        }
+      }
+    }
+  }
+  // Özet başlık yazımları (görsel şablon)
+  const fixes = [
+    [8, 287, 'Satışa Göre İhtiyaç'],
+    [8, 291, 'Satışa Göre İhtiyaç'],
+    [8, 292, "Forecast'a Göre İhtiyaç"]
+  ];
+  for (const [r, c, label] of fixes) {
+    if (ws.getCell(r, c).value != null) ws.getCell(r, c).value = label;
+  }
 }
 
 function fillSiparis(ws, siparis) {
   if (!ws) return;
-  const refMap = buildRefRowMap(ws, 4, PRODUCT_START_ROW);
+  relabelSiparisMonthHeaders(ws);
+  const refMap = buildRefRowMap(ws, 9, PRODUCT_START_ROW);
   let appendAt = nextFreeRow(ws);
+  const starts = SIPARIS.monthBlockStarts || [];
+
   sortAktifThenGrey(siparis || []).forEach((item) => {
     const p = item.product || {};
     const key = p.referans1 || p.barkod1;
@@ -375,22 +613,41 @@ function fillSiparis(ws, siparis) {
       refMap.set(String(key).trim(), row);
     }
     const prim = item.primary || {};
-    ws.getCell(row, 1).value = p.durum || 'AKTİF';
-    ws.getCell(row, 2).value = p.urun || '';
-    ws.getCell(row, 3).value = p.barkod1 || '';
-    ws.getCell(row, 4).value = p.referans1 || '';
-    ws.getCell(row, 5).value = p.abc || '';
-    ws.getCell(row, 6).value = num(item.stok && item.stok.depoStok);
-    ws.getCell(row, 7).value = num(item.stok && item.stok.yoldaki);
-    ws.getCell(row, 8).value = num(prim.needForecast);
-    ws.getCell(row, 9).value = num(prim.siparisAdet);
-    ws.getCell(row, 10).value = num(prim.safetyAdet);
-    ws.getCell(row, 11).value = num(prim.siparisSalesBased);
-    ws.getCell(row, 12).value = num(prim.gelen);
-    ws.getCell(row, 13).value = num(prim.giden);
-    ws.getCell(row, 14).value = num(prim.karsilamaPct);
-    if (isGrey(p)) styleGreyMetaRow(ws, row, 14);
+    writeProductMeta(ws, row, p);
+
+    // Şablon: Adet kolonları + EURO = Adet * $N / $U (exwork)
+    const depo = num(item.stok && item.stok.depoStok);
+    const exwork = num(p.exwork != null ? p.exwork : p.psf2026);
+    const testerEx = num(p.testerExwork != null ? p.testerExwork : exwork);
+    const orders = item.orders || {};
+    const monthFc = item.months || {};
+    for (let i = 0; i < starts.length; i++) {
+      const m = i + 1;
+      const base = starts[i];
+      const mon = orders[m] || prim;
+      const sip = num(mon.siparisAdet);
+      const safety = num(mon.safetyAdet);
+      const sales = num(mon.siparisSalesBased);
+      const siFc = num(monthFc[m] && monthFc[m].siForecast != null ? monthFc[m].siForecast : mon.needForecast);
+      const testerSip = num(mon.testerSiparis || 0);
+      ws.getCell(row, base).value = siFc; // SI Adet Forecast
+      ws.getCell(row, base + 2).value = depo; // Depo Stok
+      ws.getCell(row, base + 4).value = sip; // Sipariş ADET
+      ws.getCell(row, base + 5).value = siparisEuro(sip, exwork); // EURO = Adet*$N
+      ws.getCell(row, base + 6).value = safety; // Safety ADET
+      ws.getCell(row, base + 7).value = siparisEuro(safety, exwork);
+      ws.getCell(row, base + 8).value = sales; // YD Sipariş ADET
+      ws.getCell(row, base + 9).value = siparisEuro(sales, exwork);
+      ws.getCell(row, base + 11).value = num(item.stok && item.stok.testerStok); // Tester Depo
+      ws.getCell(row, base + 13).value = testerSip;
+      ws.getCell(row, base + 14).value = siparisEuro(testerSip, testerEx);
+      ws.getCell(row, base + 17).value = testerSip;
+      ws.getCell(row, base + 18).value = siparisEuro(testerSip, testerEx);
+    }
+    if (isGrey(p)) styleGreyMetaRow(ws, row, 20);
+    else if (isLansmanDurum(p)) styleLansmanRow(ws, row, 20);
   });
+  stripSiparisCommHierarchy(ws);
 }
 
 /**
@@ -447,8 +704,8 @@ async function writeForecastWorkbook(result, outputPath) {
     }
   );
 
-  // SİP. ÖZET: şablon R2 başlık, veri R3’ten — writeTable kullanma (R1 formülleri bozulmasın)
-  fillSipOzet(wb.getWorksheet('SİP. ÖZET'), raw.sipOzet || []);
+  // SİP. ÖZET: sol liste + sağ SISLEY özet tablo
+  fillSipOzet(wb.getWorksheet('SİP. ÖZET'), raw.sipOzet || [], cfg);
 
   // 2027 actual kaynakları (şimdilik boş bırak)
 

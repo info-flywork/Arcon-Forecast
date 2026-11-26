@@ -1,43 +1,34 @@
 'use strict';
 
-const { AYLAR, DEFAULT_CONFIG } = require('../excel/sheetMaps');
+const { DEFAULT_CONFIG } = require('../excel/sheetMaps');
+const { priceChain, srpTsfPsf, TEMPLATE_CONSTANTS } = require('./formulas');
 
 /**
- * 2026 baz fiyat + 2 zam ile 12 aylık PSF/WHS zinciri.
- * Zam ayında: ROUND(önceki_ay * factor); diğer aylar taşıma.
+ * 2026 baz + 2 zam → 12 aylık PSF/WHS (şablon SRP,WHS ROUND(önceki*factor)).
  */
 function buildPriceCalendar(catalog, cfg = {}) {
   const zam1 = cfg.zam1 || DEFAULT_CONFIG.zam1;
   const zam2 = cfg.zam2 || DEFAULT_CONFIG.zam2;
+  const kdv = cfg.psfKdvFactor != null ? cfg.psfKdvFactor : TEMPLATE_CONSTANTS.psfKdvFactor;
+  const tsfDiv = cfg.tsfDivisor != null ? cfg.tsfDivisor : TEMPLATE_CONSTANTS.tsfDivisor;
   const byRef = {};
 
   for (const p of catalog) {
     const key = p.referans1 || p.barkod1;
-    const psf = {};
-    const whs = {};
+    const psf = priceChain(p.psf2026 || 0, zam1, zam2);
+    const whs = priceChain(p.whs2026 || 0, zam1, zam2);
+    const lastPsf = psf[12] || psf[1] || p.psf2026 || 0;
+    const tsfBlock = srpTsfPsf(lastPsf, kdv, tsfDiv);
 
-    for (const ay of AYLAR) {
-      const m = ay.no;
-      if (m === 1) {
-        psf[1] = p.psf2026 || 0;
-        whs[1] = p.whs2026 || 0;
-        continue;
-      }
-
-      let nextPsf = psf[m - 1] || 0;
-      let nextWhs = whs[m - 1] || 0;
-      if (m === zam1.month) {
-        nextPsf = Math.round(nextPsf * (zam1.factor || 1.03));
-        nextWhs = Math.round(nextWhs * (zam1.factor || 1.03));
-      } else if (m === zam2.month) {
-        nextPsf = Math.round(nextPsf * (zam2.factor || 1.03));
-        nextWhs = Math.round(nextWhs * (zam2.factor || 1.03));
-      }
-      psf[m] = nextPsf;
-      whs[m] = nextWhs;
-    }
-
-    byRef[key] = { psf, whs, psf2026: p.psf2026 || 0, whs2026: p.whs2026 || 0 };
+    byRef[key] = {
+      psf,
+      whs,
+      psf2026: p.psf2026 || 0,
+      whs2026: p.whs2026 || 0,
+      tsf: tsfBlock.tsf,
+      psfKdvSiz: tsfBlock.psfKdvSiz,
+      psfKdvDahil: tsfBlock.psf
+    };
   }
 
   return byRef;

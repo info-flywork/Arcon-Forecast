@@ -25,19 +25,22 @@
 - **Index YTD:** çalışma ayına göre bir önceki aya kadar büyür (Kasım → Ocak–Ekim; Aralık → Ocak–Kasım).
 - **Sipariş ufku:** her zaman **3 aylık** tahmin.
 - **Zam:** genelde tüm markalarda 2 zam; ay/% markanın kendi Excel’inde belirlenir (tahmini).
-- **Gri ürünler:** stoğu var ama **yeniden gelmeyecek** ürünler. Stok bitmeden katalogdan / forecast’ten silinmez. **Tüm bayilerde** geçerli (sheet sonunda gri stil).
-  - `DURUM` alias’ları: `GRİ|GRI|PASİF|PASIF|DELİST|DELIST|INACTIVE|DISCONTINUED`
-  - Forecast = 0, sipariş = 0; actual yazılabilir
-  - `depo+yoldaki+tester ≤ 0` → çıktıdan düşülür
+- **Formüller:** Sisley şablon eşlemesi → `docs/formuller.md` + `src/engine/formulas.js`.
+- **Gri ürünler:** **yeniden gelmeyecek** ürünler (`DELİST`/`GRİ`…). **Tüm bayilerde** sheet sonunda gri stil; şablon formülü: `IF(A="AKTİF"; Actual×Index/100; 0)` → forecast 0, indeks `IFERROR(...;"-")`.
+  - `DURUM` alias’ları: `GRİ|GRI|PASİF|PASIF|DELİST|DELIST|DEAKTİFIST|INACTIVE|DISCONTINUED`
+  - Forecast = 0, sipariş = 0; actual (geçmiş SO/SI) yazılır
+  - Stoksuz gri satır **silinmez** (şablon sadakati); `stockCheck.greyZero` ile uyarılır
 - **Katalog ↔ depo stok:** üretimi bloklamayan çapraz kontrol (`stockCheck`):
   - `missingStock` — katalogda var, stok dosyasında yok
   - `orphanStock` — stokta var, katalogda yok
-  - `greyZero` / `greyDropped` — gri ve stoksuz
+  - `greyZero` — gri ve stoksuz (uyarı; satır yine görünür)
+  - `greyDropped` — eski alan (artık 0; satırlar düşülmez)
   - `aktifNoStock` — AKTİF ama depo/yoldaki 0
-  - `greyKept` — gri ve stoklu tutuldu
+  - `greyKept` — çıktıdaki gri satır sayısı
 - **Diğer bayiler:** ayrı veri seti; bilgiler karşı taraftan gelecek (şimdilik placeholder / DİĞER).
 - **Bayi noktaları:** kaynak muhtemelen **SQL**; dosya yükleme yerine/yanına DB’den alınacak.
-- **Depo stok:** **Özcan Bey**’den gelecek.
+- **Depo stok:** **Özcan Bey** — `STOK.xlsx` (`STOKKODU`, `ENVANTERMIKTARI`, `MARKA`…). Marka filtresi üretimde uygulanır (SISLEY → 733 SKU).
+- **Bayi noktaları:** **Özcan Bey** — `BAYI_NOKTA.xlsx` (`BAYI KODU`, `MAĞAZA KODU`…). `ARC.BYP→BEYMEN`, `ARC.SPH→SEPHORA`, `ARC.SEV→SEVİL`, `ARC.COM→COMMUNITE`, `ARC.BOY→BOYNER`, diğerleri → `DİĞER`.
 
 ---
 

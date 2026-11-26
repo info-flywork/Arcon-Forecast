@@ -60,12 +60,20 @@ async function main() {
   assert.ok(!result.config.bayiler.includes('BOYNER'), 'BOYNER varsayılan kapalı');
   assert.strictEqual(result.config.siparisHorizonMonths, 3);
 
-  // Forecast: AKTİF ürünlerde index uygulanmış olmalı
+  // Şablon formülleri: W=ROUND(IF(AKTİF,V*P/100,0)); EY=W*EY$4 (L→0)
+  const { soUnitForecast, siUnitForecast, soToForecast } = require('../src/engine/formulas');
   const beymen = result.bayiForecasts.BEYMEN || [];
   const aktif = beymen.find((x) => x.product.durum === 'AKTİF' && x.months[1].soActual > 0);
   if (aktif) {
-    const expected = Math.round((aktif.months[1].soActual * aktif.index) / 100);
-    assert.strictEqual(aktif.months[1].soForecast, expected, 'SO forecast formülü');
+    const expectedSo = soUnitForecast(aktif.product.durum, aktif.months[1].soActual, aktif.index);
+    assert.strictEqual(aktif.months[1].soForecast, expectedSo, 'SO forecast formülü');
+    const expectedSi = siUnitForecast(aktif.product.durum, expectedSo, 1);
+    assert.strictEqual(aktif.months[1].siForecast, expectedSi, 'SI forecast = SO×EY$4');
+  }
+  const delist = beymen.find((x) => String(x.product.durum || '').includes('DEL'));
+  if (delist) {
+    assert.strictEqual(delist.months[1].soForecast, 0, 'DELİST SO forecast 0');
+    assert.strictEqual(delist.months[1].siForecast, 0, 'DELİST SI forecast 0');
   }
 
   const out = path.join(__dirname, '../output/smoke-forecast.xlsx');

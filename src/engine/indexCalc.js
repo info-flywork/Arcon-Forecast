@@ -1,6 +1,7 @@
 'use strict';
 
 const { ANA_BAYILER, DEFAULT_CONFIG } = require('../excel/sheetMaps');
+const { indexYtd } = require('./formulas');
 
 function keyMatch(row, product) {
   const codes = [product.barkod1, product.barkod2, product.referans1, product.referans2].filter(Boolean);
@@ -20,7 +21,8 @@ function sumYtd(rows, bayi, product, year, ytdEndMonth) {
 }
 
 /**
- * SKU×bayi index: 2026 YTD / 2025 YTD * 100
+ * Kolon O — şablon INDEX DATA SUMIFS oranı:
+ * (2026 YTD / 2025 YTD) * 100
  * Ana bayiler: INDEX DATA (SO), DİĞER: INDEX DATA SI
  */
 function computeIndexes(catalog, indexData, indexDataSi, cfg = {}) {
@@ -29,7 +31,7 @@ function computeIndexes(catalog, indexData, indexDataSi, cfg = {}) {
   const ytdEnd = cfg.ytdEndMonth ?? DEFAULT_CONFIG.ytdEndMonth;
   const bayiler = cfg.bayiler || ['BEYMEN', 'BOYNER', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
 
-  const result = {}; // bayi -> Map(ref -> index)
+  const result = {};
 
   for (const bayi of bayiler) {
     const source = ANA_BAYILER.includes(bayi) ? indexData : indexDataSi;
@@ -37,9 +39,7 @@ function computeIndexes(catalog, indexData, indexDataSi, cfg = {}) {
     for (const product of catalog) {
       const y26 = sumYtd(source, bayi, product, baseYear, ytdEnd);
       const y25 = sumYtd(source, bayi, product, priorYear, ytdEnd);
-      let index = 0;
-      if (y25 > 0) index = (y26 / y25) * 100;
-      else if (y26 > 0) index = 100;
+      const index = indexYtd(y26, y25);
       const key = product.referans1 || product.barkod1;
       map.set(key, {
         index: Number.isFinite(index) ? index : 0,

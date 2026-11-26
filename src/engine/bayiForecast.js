@@ -2,6 +2,14 @@
 
 const { AYLAR, DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { keyMatch } = require('./indexCalc');
+const {
+  soUnitForecast,
+  siUnitForecast,
+  soToForecast,
+  siToForecast,
+  indexRatio,
+  TEMPLATE_CONSTANTS
+} = require('./formulas');
 
 function aggregateMonthly(salesRows, bayi, product, year) {
   const byMonth = {};
@@ -18,16 +26,19 @@ function aggregateMonthly(salesRows, bayi, product, year) {
   return byMonth;
 }
 
-function isAktif(product) {
-  return String(product.durum || '').toUpperCase() === 'AKTİF';
-}
-
 /**
- * Bayi bazlı SO/SI 2026 actual + 2027 forecast
+ * Bayi bazlı SO/SI — Sisley şablon formülleri:
+ *   W  = ROUND(IF(A="AKTİF", V*P/100, 0), 0)
+ *   EY = ROUND(IF(A="L", 0, W*EY$4), 0)
+ *   CK = W * PSF * (1-CK$4)
+ *   HM = WHS * EY * (1-I$3)
  */
 function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg = {}) {
   const year = cfg.baseYear ?? DEFAULT_CONFIG.baseYear;
   const bayiler = cfg.bayiler || ['BEYMEN', 'BOYNER', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
+  const soToDiscount = cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount;
+  const siToDiscount = cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
+  const soToSiFactor = cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor;
   const out = {};
 
   for (const bayi of bayiler) {
@@ -44,36 +55,54 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         const m = ay.no;
         const soAct = so[m].adet;
         const siAct = si[m].adet;
-        const soFc = isAktif(product) ? Math.round((soAct * index) / 100) : 0;
-        const siFc = isAktif(product) ? Math.round((siAct * index) / 100) : 0;
-        const price = (pricesByRef && (pricesByRef[key] || {})[m]) || product.psf2026 || 0;
-        const whs = (pricesByRef && (pricesByRef[key] || {}).whs && pricesByRef[key].whs[m]) || product.whs2026 || 0;
+        // Şablon W
+        const soFc = soUnitForecast(product.durum, soAct, index);
+        // Şablon EY = W * EY$4 (L → 0)
+        const siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
+
+        const priceRow = pricesByRef && pricesByRef[key];
+        const psf = (priceRow && priceRow.psf && priceRow.psf[m]) || product.psf2026 || 0;
+        const whs = (priceRow && priceRow.whs && priceRow.whs[m]) || product.whs2026 || 0;
+
+        const soFcCiro = soToForecast(soFc, psf, soToDiscount);
+        const siFcCiro = siToForecast(siFc, whs, siToDiscount);
 
         months[m] = {
           soActual: soAct,
           soForecast: soFc,
           soActualFy: 0,
           soActualCiro: so[m].ciro,
-          soForecastCiro: soFc * price,
+          soForecastCiro: soFcCiro,
+          soIndex: indexRatio(soFc, soAct),
+          soIndexFy: indexRatio(0, soFc),
           siActual: siAct,
           siForecast: siFc,
           siActualFy: 0,
           siActualCiro: si[m].ciro,
-          siForecastCiro: siFc * whs
+          siForecastCiro: siFcCiro,
+          siIndex: indexRatio(siFc, siAct),
+          siIndexFy: indexRatio(0, siFc)
         };
       }
 
-      // YTD (1..ytdEnd)
       const ytdEnd = cfg.ytdEndMonth ?? DEFAULT_CONFIG.ytdEndMonth;
       let soYtd26 = 0;
       let soYtd27 = 0;
       let siYtd26 = 0;
       let siYtd27 = 0;
+      let soYtd26Ciro = 0;
+      let soYtd27Ciro = 0;
+      let siYtd26Ciro = 0;
+      let siYtd27Ciro = 0;
       for (let m = 1; m <= ytdEnd; m++) {
         soYtd26 += months[m].soActual;
         soYtd27 += months[m].soForecast;
         siYtd26 += months[m].siActual;
         siYtd27 += months[m].siForecast;
+        soYtd26Ciro += months[m].soActualCiro;
+        soYtd27Ciro += months[m].soForecastCiro;
+        siYtd26Ciro += months[m].siActualCiro;
+        siYtd27Ciro += months[m].siForecastCiro;
       }
 
       return {
@@ -84,8 +113,14 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         ytd: {
           soActual: soYtd26,
           soForecast: soYtd27,
+          soActualCiro: soYtd26Ciro,
+          soForecastCiro: soYtd27Ciro,
+          soIndex: indexRatio(soYtd27, soYtd26),
           siActual: siYtd26,
-          siForecast: siYtd27
+          siForecast: siYtd27,
+          siActualCiro: siYtd26Ciro,
+          siForecastCiro: siYtd27Ciro,
+          siIndex: indexRatio(siYtd27, siYtd26)
         }
       };
     });

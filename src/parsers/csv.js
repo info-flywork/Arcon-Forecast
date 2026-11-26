@@ -56,7 +56,8 @@ function headerScore(colsNormalized) {
   let score = 0;
   const markers = [
     'durum', 'urun', 'barkod', 'referans', 'bayi', 'yil', 'ay sira', 'adet',
-    'marka', 'ciro', 'stok kodu', 'net miktar', 'lansman', 'psf', 'whs'
+    'marka', 'ciro', 'stok kodu', 'stokku', 'envanter', 'net miktar', 'lansman',
+    'psf', 'whs', 'bayi kodu', 'magaza kodu'
   ];
   for (const m of markers) {
     if (joined.includes(m)) score += m.length >= 5 ? 3 : 2;

@@ -8,7 +8,11 @@ const GREY_DURUM = new Set([
   'INACTIVE',
   'DISCONTINUED',
   'DELİST',
-  'DELIST'
+  'DELIST',
+  'DEAKTİFIST',
+  'DEAKTIFIST',
+  'DEAKTİF',
+  'DEAKTIF'
 ]);
 
 function normalizeDurum(val) {
@@ -83,8 +87,9 @@ function attachStock(catalog, stokRows) {
 
 function shouldKeepProduct(p) {
   if (!p) return false;
-  if (isGrey(p)) return (p.stokToplam || 0) > 0;
-  return true; // AKTİF / lansman her zaman
+  // Gri/DELİST şablonda her zaman kalır (en altta); stok 0 olsa da satır durur.
+  // Forecast/sipariş zaten 0; stoksuz uyarı stockCheck.greyZero ile verilir.
+  return true;
 }
 
 /**

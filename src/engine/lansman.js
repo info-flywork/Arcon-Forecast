@@ -1,6 +1,7 @@
 'use strict';
 
 const { BAYILER, DEFAULT_CONFIG } = require('../excel/sheetMaps');
+const { lansmanSplit, lansmanTo, TEMPLATE_CONSTANTS } = require('./formulas');
 
 function parseMonthFromDate(val) {
   if (!val) return null;
@@ -64,14 +65,24 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
   for (const product of catalog) {
     const key = product.referans1 || product.barkod1;
     const l = lansmanByKey.get(key) || lansmanByKey.get(product.barkod1);
-    const adet = l ? l.ilkGirisAdet : 0;
-    if (!adet && !product.lansmanTarihi && !(l && l.lansmanTarihi)) continue;
+    const isL =
+      String(product.durum || '')
+        .trim()
+        .toLocaleUpperCase('tr-TR') === 'L';
+    // Katalog L (yeşil) veya lansman dosyası / tarih → plana al
+    let adet = l ? l.ilkGirisAdet : 0;
+    if (!adet && isL) adet = 90; // şablon/örnek varsayılan ilk giriş
+    if (!adet && !isL && !product.lansmanTarihi && !(l && l.lansmanTarihi)) continue;
 
     const tarih = (l && l.lansmanTarihi) || product.lansmanTarihi;
     const month = parseMonthFromDate(tarih) || 1;
-    const distributeTotal = Math.round(adet * ratio);
-    const depoKalan = Math.max(0, adet - distributeTotal); // %20 depoda
+    // Şablon: P = O*$P$8 (0.8) → dağıtılan / depo
+    const split = lansmanSplit(adet, ratio);
+    const distributeTotal = split.distributeTotal;
+    const depoKalan = split.depoKalan;
     const rafMin = (l && l.rafMin) || rafMinDefault;
+    const siDisc =
+      cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
 
     const eligible = bayiler.filter((b) => bayiAllowed(product, b));
     const weights = {};
@@ -85,10 +96,15 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
 
     const byBayi = {};
     const byBayiMonth = {};
+    const byBayiMonthTo = {};
     for (const b of bayiler) {
       byBayi[b] = 0;
       byBayiMonth[b] = {};
-      for (let m = 1; m <= 12; m++) byBayiMonth[b][m] = 0;
+      byBayiMonthTo[b] = {};
+      for (let m = 1; m <= 12; m++) {
+        byBayiMonth[b][m] = 0;
+        byBayiMonthTo[b][m] = 0;
+      }
     }
 
     if (weightSum > 0 && distributeTotal > 0) {
@@ -136,6 +152,14 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
       }
     }
 
+    // T/O: Unit * WHS * (1-I$3) — şablon BA…BJ
+    const whs = product.whs2026 || 0;
+    for (const b of bayiler) {
+      for (let m = 1; m <= 12; m++) {
+        byBayiMonthTo[b][m] = lansmanTo(byBayiMonth[b][m], whs, siDisc);
+      }
+    }
+
     plans.push({
       product,
       lansmanTarihi: tarih,
@@ -145,7 +169,8 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
       depoKalan,
       month,
       byBayi,
-      byBayiMonth
+      byBayiMonth,
+      byBayiMonthTo
     });
   }
 

@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
+const { AYLAR, SIPARIS } = require('./sheetMaps');
 
 function argbToCss(argb) {
   if (!argb) return null;
@@ -44,14 +45,29 @@ function formatDate(d) {
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 
-function cellText(value, numFmt) {
+/** Sadece SRP,WHS: Oca-27 … Ara-27 */
+const SRP_AY_KISA = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+function formatSrpMonth(d) {
+  return `${SRP_AY_KISA[d.getMonth()]}-${String(d.getFullYear()).slice(-2)}`;
+}
+
+function cellText(value, numFmt, opts) {
   if (value == null || value === '') return '';
   const n = rawNumber(value);
   if (n != null) return formatNumber(n, numFmt);
   if (typeof value !== 'object') return String(value);
   if (value.richText) return value.richText.map((t) => t.text || '').join('');
   if (value.text != null) return String(value.text);
-  if (value instanceof Date) return formatDate(value);
+  if (value instanceof Date) {
+    return opts && opts.srpMonthShort ? formatSrpMonth(value) : formatDate(value);
+  }
+  // Formül + cached result (şablon IFERROR(...,"-") vb.)
+  if (value.result != null && value.result !== '') {
+    if (typeof value.result === 'number' && Number.isFinite(value.result)) {
+      return formatNumber(value.result, numFmt);
+    }
+    return String(value.result);
+  }
   if (value.sharedFormula != null) return '';
   if (value.formula != null) return '';
   return '';
@@ -60,12 +76,24 @@ function cellText(value, numFmt) {
 function sheetLimits(name) {
   const n = String(name || '').toUpperCase();
   if (n === 'ÖZET' || n === 'OZET') return { maxRow: 45, maxCol: 16 };
-  if (n === 'SİP. ÖZET' || n === 'SIP. OZET') return { maxRow: 120, maxCol: 18 };
-  if (n === 'SRP,WHS' || n === 'SRP') return { maxRow: 450, maxCol: 35 };
-  if (n === 'LANSMAN') return { maxRow: 450, maxCol: 60 };
-  if (n === 'SİPARİŞ' || n === 'SIPARIS') return { maxRow: 450, maxCol: 45 };
-  // TOTAL / bayiler — meta + YTD + 12 ay SO bloğu (~col 77+) + biraz SI
-  return { maxRow: 450, maxCol: 100 };
+  // SİP. ÖZET: sol liste A–J + sağ özet N–Y (SISLEY aylık / Lansman / Toplam)
+  if (n === 'SİP. ÖZET' || n === 'SIP. OZET') return { maxRow: 120, maxCol: 25 };
+  // SRP,WHS: PSF/WHS ayları (AO=41) + TSF/PSF (AW–AY = 49–51)
+  if (n === 'SRP,WHS' || n === 'SRP') return { maxRow: 220, maxCol: 51 };
+  // LANSMAN: TOTAL + BEYMEN…DİĞER unit/T/O (DİĞER T/O Aralık ≈ col 160)
+  if (n === 'LANSMAN') return { maxRow: 220, maxCol: 165 };
+  // SİPARİŞ: 12 ay bloğu (Y…JN) + özet (JR…PM ≈ 429)
+  if (n === 'SİPARİŞ' || n === 'SIPARIS') return { maxRow: 150, maxCol: 429 };
+  // TOTAL / bayiler — şablon sırası + en alttaki GRİ/DELİST ürünler (~355+)
+  // SO UNIT → SO T/O → SI UNIT → SI T/O; maxRow gri bloğu kapsar
+  return { maxRow: 450, maxCol: 280 };
+}
+
+/** Sheet’e göre gizlenecek kolonlar (1-based). SİPARİŞ: COMM LINE + PRODUCT HIERARCHY */
+function hiddenColumns(name) {
+  const n = String(name || '').toUpperCase();
+  if (n === 'SİPARİŞ' || n === 'SIPARIS') return new Set([4, 5]);
+  return new Set();
 }
 
 /**
@@ -117,7 +145,9 @@ async function loadWorkbookSafe(filePath) {
 function worksheetToHtml(ws, sheetName) {
   const lim = sheetLimits(sheetName);
   const maxRow = Math.min(ws.rowCount || lim.maxRow, lim.maxRow);
-  const maxCol = Math.min(ws.columnCount || lim.maxCol, lim.maxCol);
+  // Şablon başlıkları boş veri olsa da lim.maxCol’a kadar göster (SO T/O→SI Unit→SI T/O)
+  const reported = Number(ws.columnCount) || 0;
+  const maxCol = Math.min(Math.max(reported, lim.maxCol), lim.maxCol);
 
   /** @type {Map<string, {rowspan:number, colspan:number}>} */
   const mergeMap = new Map();
@@ -146,8 +176,11 @@ function worksheetToHtml(ws, sheetName) {
     }
   }
 
+  const hideCols = hiddenColumns(sheetName);
+
   const colWidths = [];
   for (let c = 1; c <= maxCol; c++) {
+    if (hideCols.has(c)) continue;
     const col = ws.getColumn(c);
     const w = col && col.width != null ? Number(col.width) : 10;
     colWidths.push(Math.max(28, Math.round(w * 7)));
@@ -161,21 +194,65 @@ function worksheetToHtml(ws, sheetName) {
 
   // Ürün satırı (AKTİF/GRİ) olan sheet’ler — ÖZET / SİP. ÖZET hariç
   const isBayiLike = !/^(ÖZET|OZET|SİP\.?\s*ÖZET|SIP\.?\s*OZET)$/i.test(String(sheetName || '').trim());
+  const isSrpWhs = /^SRP/i.test(String(sheetName || '')) ||
+    /^(SİP\.?\s*ÖZET|SIP\.?\s*OZET)$/i.test(String(sheetName || '').trim());
+  const isSiparis = /^(SİPARİŞ|SIPARIS)$/i.test(String(sheetName || '').trim());
+  const siparisStarts = (SIPARIS && SIPARIS.monthBlockStarts) || [];
+  const siparisWidth = (SIPARIS && SIPARIS.monthBlockWidth) || 21;
+
+  function siparisMonthLabel(rowNum, col, text) {
+    if (!isSiparis || rowNum < 6 || rowNum > 8 || !text || !/Ocak/i.test(text)) return text;
+    for (let i = 0; i < siparisStarts.length; i++) {
+      const s = siparisStarts[i];
+      if (col >= s && col < s + siparisWidth) {
+        const ay = AYLAR[i];
+        return ay ? String(text).replace(/Ocak/gi, ay.tr) : text;
+      }
+    }
+    return text;
+  }
 
   for (let r = 1; r <= maxRow; r++) {
     const row = ws.getRow(r);
     const rh = row && row.height != null ? Math.max(16, Math.round(Number(row.height) * 1.2)) : null;
     const statusVal = String((ws.getCell(r, 1).value != null ? ws.getCell(r, 1).value : '') || '')
       .toLocaleUpperCase('tr');
-    const isProductRow =
-      isBayiLike && r >= 11 && (statusVal === 'AKTİF' || statusVal === 'GRİ' || statusVal === 'GRI');
-    const trClass = isProductRow ? ' class="xlsx-product"' : '';
+    const statusFold = statusVal.replace(/İ/g, 'I');
+    const isGreyRow =
+      isBayiLike &&
+      r >= 11 &&
+      (statusVal === 'GRİ' ||
+        statusFold === 'GRI' ||
+        statusVal === 'DELİST' ||
+        statusFold === 'DELIST' ||
+        statusFold === 'PASIF' ||
+        statusVal === 'PASİF' ||
+        statusFold.indexOf('DEAKTIF') >= 0 ||
+        statusFold.indexOf('DELIST') >= 0);
+    const isLansmanRow = isBayiLike && r >= 11 && (statusVal === 'L' || statusVal === 'LANSMAN');
+    const isAktifRow =
+      isBayiLike && r >= 11 && (statusVal === 'AKTİF' || statusFold === 'AKTIF') && !isLansmanRow;
+    const isProductRow = isAktifRow || isGreyRow || isLansmanRow;
+    const trClass = isGreyRow
+      ? ' class="xlsx-product xlsx-grey"'
+      : isLansmanRow
+        ? ' class="xlsx-product xlsx-lansman"'
+        : isProductRow
+          ? ' class="xlsx-product"'
+          : '';
     html += rh ? `<tr${trClass} style="height:${rh}px">` : `<tr${trClass}>`;
     for (let c = 1; c <= maxCol; c++) {
+      if (hideCols.has(c)) continue;
       const key = `${r}:${c}`;
       if (skip.has(key)) continue;
       const cell = ws.getCell(r, c);
-      const text = cellText(cell.value, cell.numFmt);
+      let text = cellText(cell.value, cell.numFmt, { srpMonthShort: isSrpWhs });
+      text = siparisMonthLabel(r, c, text);
+      if (isSiparis && text) {
+        text = String(text)
+          .replace(/Satışa Göre İhtiKDaç/gi, 'Satışa Göre İhtiyaç')
+          .replace(/Forecaste Göre ihtiyaç/gi, "Forecast'a Göre İhtiyaç");
+      }
       const styles = [];
       let bg = null;
       if (!isProductRow && cell.fill && cell.fill.fgColor) {
@@ -184,7 +261,12 @@ function worksheetToHtml(ws, sheetName) {
           bg = themeColor(cell.fill.fgColor.theme, cell.fill.fgColor.tint);
         }
       }
-      if (isProductRow) {
+      if (isGreyRow) {
+        styles.push('background:#e8e8e8');
+        styles.push('color:#666666');
+      } else if (isLansmanRow) {
+        styles.push('background:#c5e0b3');
+      } else if (isAktifRow) {
         styles.push('background:#ffffff');
       } else if (bg && bg.toLowerCase() !== '#ffffff') {
         styles.push(`background:${bg}`);
@@ -205,28 +287,25 @@ function worksheetToHtml(ws, sheetName) {
       else if (rawNumber(cell.value) != null) styles.push('text-align:right');
       if (cell.alignment && cell.alignment.vertical) styles.push(`vertical-align:${cell.alignment.vertical}`);
       if (cell.alignment && cell.alignment.wrapText) styles.push('white-space:pre-wrap');
-      const border = cell.border;
-      if (border) {
-        for (const side of ['top', 'right', 'bottom', 'left']) {
-          const b = border[side];
-          if (!b || !b.style) continue;
-          const bc =
-            (b.color && argbToCss(b.color.argb)) ||
-            (b.color && b.color.theme != null ? themeColor(b.color.theme, b.color.tint) : null) ||
-            '#000';
-          const w = b.style === 'medium' || b.style === 'thick' ? '2px' : '1px';
-          styles.push(`border-${side}:${w} solid ${bc}`);
-        }
+      // Kenar çizgileri CSS’te (inline şişirmesin); sadece medium/thick vurgula
+      const border = cell.border || {};
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        const b = border[side];
+        if (!b || (b.style !== 'medium' && b.style !== 'thick')) continue;
+        const bc =
+          (b.color && argbToCss(b.color.argb)) ||
+          (b.color && b.color.theme != null ? themeColor(b.color.theme, b.color.tint) : null) ||
+          '#333';
+        styles.push(`border-${side}:2px solid ${bc === '#FFFFFF' || bc === '#ffffff' ? '#333' : bc}`);
       }
       const merge = mergeMap.get(key);
-      const tag = 'td';
-      html += `<${tag}`;
+      html += '<td';
       if (merge) {
         if (merge.rowspan > 1) html += ` rowspan="${merge.rowspan}"`;
         if (merge.colspan > 1) html += ` colspan="${merge.colspan}"`;
       }
       if (styles.length) html += ` style="${styles.join(';')}"`;
-      html += `>${escapeHtml(text)}</${tag}>`;
+      html += `>${escapeHtml(text)}</td>`;
     }
     html += '</tr>';
   }

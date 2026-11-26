@@ -2,6 +2,7 @@
 
 const { DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { isGrey } = require('./greyStock');
+const { siparisAdet } = require('./formulas');
 
 /**
  * 3 aylık sipariş ihtiyacı:
@@ -74,9 +75,9 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
       }
       const depo = stok.depoStok || 0;
       const yoldaki = stok.yoldaki || 0;
-      // Gri ürün: yeniden sipariş yok
-      const siparisFc = grey ? 0 : Math.max(0, Math.round(needFc - depo - yoldaki));
-      const siparisSo = grey ? 0 : Math.max(0, Math.round(needSo - depo - yoldaki));
+      // Gri: sipariş 0 — şablon / operasyon
+      const siparisFc = siparisAdet(needFc, depo, yoldaki, grey);
+      const siparisSo = siparisAdet(needSo, depo, yoldaki, grey);
       const giden = needFc;
       const gelen = depo + yoldaki + siparisFc;
       const karsilama = giden > 0 ? (gelen / giden) * 100 : 0;

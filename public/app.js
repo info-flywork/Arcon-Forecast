@@ -996,8 +996,8 @@
     var parts = [];
     if (sc.missingStock) parts.push(nf(sc.missingStock) + ' katalog SKU stok dosyasında yok');
     if (sc.orphanStock) parts.push(nf(sc.orphanStock) + ' orphan stok satırı');
-    if (sc.greyDropped) parts.push(nf(sc.greyDropped) + ' gri ürün stok bitince düştü');
-    if (sc.greyKept) parts.push(nf(sc.greyKept) + ' gri ürün stoklu tutuldu');
+    if (sc.greyZero) parts.push(nf(sc.greyZero) + ' gri ürün stoksuz (satır duruyor)');
+    if (sc.greyKept) parts.push(nf(sc.greyKept) + ' gri/DELİST satır (sheet sonunda)');
     if (sc.aktifNoStock) parts.push(nf(sc.aktifNoStock) + ' aktif ürün depo/yoldaki 0');
     if (!parts.length) {
       stockAlertEl.classList.add('hidden');
