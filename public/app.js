@@ -127,7 +127,7 @@
     if (selloutStatus && !opts.keepSelloutStatus) selloutStatus.textContent = '';
     renderSummary();
     renderTabs();
-    ensureSheetLoaded(state.tab).then(function () { render(); });
+    render();
     if (resultEl) resultEl.classList.remove('hidden');
     if (pageEl) pageEl.classList.add('result-wide');
     saveSession({
@@ -566,6 +566,40 @@
   }
   var bayiDd = wireMultiDd('bayi-multi', 'bayi-trigger', 'bayi-panel', 'bayi-summary', updateBayiSummary);
 
+  // ---- zam ayı (tek seçim, tıklayınca açılır) ----
+  function wireZamMonth(wrapId, triggerId, panelId, summaryId, inputName, defaultMonth) {
+    var panel = document.getElementById(panelId);
+    var summary = document.getElementById(summaryId);
+    if (!panel || !summary) return { setOpen: function () {} };
+
+    var html = '';
+    for (var m = 1; m <= 12; m++) {
+      var checked = m === defaultMonth ? ' checked' : '';
+      html += '<label class="multi-opt"><input type="radio" name="' + inputName + '" value="' + m + '"' +
+        checked + ' /> ' + AYLAR[m - 1] + '</label>';
+    }
+    panel.innerHTML = html;
+
+    function updateSummary() {
+      var el = form && form.querySelector('input[name="' + inputName + '"]:checked');
+      var month = el ? Number(el.value) : defaultMonth;
+      summary.textContent = AYLAR[month - 1] || 'Ay seçin';
+    }
+
+    var dd = wireMultiDd(wrapId, triggerId, panelId, summaryId, updateSummary);
+    panel.addEventListener('change', function () {
+      updateSummary();
+      if (dd.setOpen) dd.setOpen(false);
+    });
+    updateSummary();
+    return dd;
+  }
+
+  if (form) {
+    wireZamMonth('zam1-multi', 'zam1-trigger', 'zam1-panel', 'zam1-summary', 'zam1Month', 2);
+    wireZamMonth('zam2-multi', 'zam2-trigger', 'zam2-panel', 'zam2-summary', 'zam2Month', 7);
+  }
+
   // ---- dönem (2026/2027 → 2027/2028 …) ----
   var donemSelect = document.getElementById('donem-select');
   var donemNext = document.getElementById('donem-next');
@@ -605,68 +639,6 @@
     if (labelSi) labelSi.childNodes[0].textContent = 'SI ' + d.baseYear + ' ';
   }
 
-  // ---- çalışma ayları (max 4) ----
-  var MONTH_MAX = 4;
-  var monthPanel = document.getElementById('month-panel');
-  var monthSummary = document.getElementById('month-summary');
-
-  function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function ymLabel(y, m) { return y + ' - ' + pad2(m); }
-  function ymValue(y, m) { return y + '-' + pad2(m); }
-
-  function rebuildWorkMonths(keepSelected) {
-    if (!monthPanel) return;
-    var d = currentDonem();
-    var keep = {};
-    if (keepSelected) {
-      selectedWorkMonths().forEach(function (v) { keep[v] = true; });
-    } else {
-      // varsayılan: baz yılın Kasım’ı
-      keep[ymValue(d.baseYear, 11)] = true;
-    }
-    var html = '';
-    [d.baseYear, d.forecastYear].forEach(function (y) {
-      for (var m = 1; m <= 12; m++) {
-        var val = ymValue(y, m);
-        var checked = keep[val] ? ' checked' : '';
-        html += '<label class="multi-opt"><input type="checkbox" name="workMonth" value="' + val + '"' + checked + ' /> ' +
-          ymLabel(y, m) + '</label>';
-      }
-    });
-    monthPanel.innerHTML = html;
-    updateMonthSummary();
-  }
-
-  function selectedWorkMonths() {
-    if (!form) return [];
-    return Array.prototype.slice.call(form.querySelectorAll('input[name="workMonth"]:checked')).map(function (el) {
-      return el.value;
-    }).sort();
-  }
-
-  function updateMonthSummary() {
-    var vals = selectedWorkMonths();
-    if (!vals.length) monthSummary.textContent = 'Ay seçin';
-    else if (vals.length <= 2) {
-      monthSummary.textContent = vals.map(function (v) {
-        var p = v.split('-');
-        return ymLabel(p[0], Number(p[1]));
-      }).join(', ');
-    } else monthSummary.textContent = vals.length + ' ay seçili';
-
-    var atMax = vals.length >= MONTH_MAX;
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="workMonth"]'), function (el) {
-      var lab = el.parentNode;
-      if (!el.checked && atMax) {
-        el.disabled = true;
-        lab.classList.add('disabled');
-      } else {
-        el.disabled = false;
-        lab.classList.remove('disabled');
-      }
-    });
-  }
-
   if (form) {
     seedDonemOptions();
     (function prefillUretim() {
@@ -680,17 +652,14 @@
         ensureDonemOption(donem);
         if (donemSelect) {
           donemSelect.value = donem;
-          rebuildWorkMonths(false);
           updateFileYearLabels();
         }
       }
     })();
-    rebuildWorkMonths(false);
     updateFileYearLabels();
 
     if (donemSelect) {
       donemSelect.addEventListener('change', function () {
-        rebuildWorkMonths(false);
         updateFileYearLabels();
       });
     }
@@ -700,19 +669,7 @@
         var next = (d.baseYear + 1) + '/' + (d.forecastYear + 1);
         ensureDonemOption(next);
         donemSelect.value = next;
-        rebuildWorkMonths(false);
         updateFileYearLabels();
-      });
-    }
-
-    var monthDd = wireMultiDd('month-multi', 'month-trigger', 'month-panel', 'month-summary', updateMonthSummary);
-    if (monthPanel) {
-      monthPanel.addEventListener('change', function (e) {
-        if (!e.target || e.target.name !== 'workMonth') return;
-        if (e.target.checked && selectedWorkMonths().length > MONTH_MAX) {
-          e.target.checked = false;
-        }
-        updateMonthSummary();
       });
     }
 
@@ -723,16 +680,6 @@
       if (!bayiChecks.length) {
         statusEl.textContent = 'En az bir bayi seçin';
         if (bayiDd.setOpen) bayiDd.setOpen(true);
-        return;
-      }
-      var months = selectedWorkMonths();
-      if (!months.length) {
-        statusEl.textContent = 'En az bir çalışma ayı seçin';
-        if (monthDd.setOpen) monthDd.setOpen(true);
-        return;
-      }
-      if (months.length > MONTH_MAX) {
-        statusEl.textContent = 'En fazla ' + MONTH_MAX + ' ay seçebilirsiniz';
         return;
       }
       btn.disabled = true;
@@ -974,12 +921,7 @@
         var src = a.source === 'cached' ? 'kilitli' : (a.source === 'forced' ? 'zorla yenilendi' : 'yenilendi');
         return src + (a.computedAt ? (' · ' + a.computedAt) : '') + (a.nextDue ? (' → ' + a.nextDue) : '');
       })()],
-      ['Çalışma ayları', (s.workMonths && s.workMonths.length)
-        ? s.workMonths.map(function (v) {
-            var p = String(v).split('-');
-            return p[0] + ' - ' + p[1];
-          }).join(', ')
-        : (s.asOfMonth ? AYLAR[s.asOfMonth - 1] : '-')],
+      ['Hesap', 'Yıllık'],
       ['Index YTD', s.ytdEndMonth ? ('→ ' + AYLAR[s.ytdEndMonth - 1]) : '-'],
       ['Ocak SO', nf(s.totalOcakSellOutUnit) + ' ad'],
       ['Ocak SI', nf(s.totalOcakSellInUnit) + ' ad']
@@ -1032,7 +974,7 @@
     selected.forEach(function (b) {
       if (ordered.indexOf(b) < 0) ordered.push(b);
     });
-    return ['ÖZET', 'TOTAL'].concat(ordered, ['LANSMAN', 'SRP,WHS', 'SİPARİŞ', 'SİP. ÖZET']);
+    return ['ÖZET', 'TOTAL'].concat(ordered, ['LANSMAN', 'SRP,WHS', 'SİPARİŞ']);
   }
   function renderTabs() {
     if (!tabsEl) return;
@@ -1043,52 +985,90 @@
         '<span class="tab-caret" aria-hidden="true"></span></button>';
     }).join('');
   }
-  tabsEl.addEventListener('click', function (e) {
-    var b = e.target.closest('button.tab');
-    if (!b) return;
-    if (state.editing) flushDomEditsToDraft();
-    state.tab = b.getAttribute('data-tab');
-    renderTabs();
-    ensureSheetLoaded(state.tab).then(function () { render(); });
-  });
+  if (tabsEl) {
+    tabsEl.addEventListener('click', function (e) {
+      var b = e.target.closest('button.tab');
+      if (!b) return;
+      if (state.editing) flushDomEditsToDraft();
+      state.tab = b.getAttribute('data-tab');
+      renderTabs();
+      render();
+    });
+  }
 
-  function ensureSheetLoaded(tab) {
-    if (!state.jobId || !gridEl) return Promise.resolve();
-    if (!state.sheetHtml) state.sheetHtml = {};
-    if (state.sheetHtml[tab]) {
-      gridEl.innerHTML = state.sheetHtml[tab];
-      return Promise.resolve();
-    }
-    gridEl.innerHTML = '<p class="status">Sheet yükleniyor… (Excel şablonu)</p>';
-    return fetch('/api/jobs/' + encodeURIComponent(state.jobId) + '/sheet-html/' + encodeURIComponent(tab))
+  if (gridEl) {
+    gridEl.addEventListener('change', function (e) {
+      if (!state.editing) return;
+      if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
+    });
+    gridEl.addEventListener('input', function (e) {
+      if (!state.editing) return;
+      if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
+    });
+  }
+
+  function sheetNeedsLazy(tab) {
+    if (!tab || tab === 'ÖZET') return false;
+    if (state.loadedSheets[tab] === true) return false;
+    if (tab === 'LANSMAN') return state.data.lansman == null;
+    if (tab === 'SRP,WHS') return state.data.pricing == null;
+    if (tab === 'SİPARİŞ') return state.data.siparis == null;
+    if (tab === 'SİP. ÖZET') return state.data.sipOzet == null;
+    return !(state.data.bayiForecasts && state.data.bayiForecasts[tab]);
+  }
+
+  function applySheetPayload(tab, body) {
+    if (!state.data.bayiForecasts) state.data.bayiForecasts = {};
+    if (tab === 'LANSMAN' && body.lansman) state.data.lansman = body.lansman;
+    else if (tab === 'SRP,WHS' && body.pricing) state.data.pricing = body.pricing;
+    else if (tab === 'SİPARİŞ' && body.siparis) state.data.siparis = body.siparis;
+    else if (tab === 'SİP. ÖZET' && body.sipOzet) state.data.sipOzet = body.sipOzet;
+    else if (body.rows) state.data.bayiForecasts[tab] = body.rows;
+    state.loadedSheets[tab] = true;
+  }
+
+  function ensureSheetData(tab) {
+    if (!state.jobId || !sheetNeedsLazy(tab)) return Promise.resolve();
+    if (state.loadedSheets[tab] === 'loading') return state.loadedSheets['_' + tab] || Promise.resolve();
+    state.loadedSheets[tab] = 'loading';
+    var p = fetch('/api/jobs/' + encodeURIComponent(state.jobId) + '/sheet/' + encodeURIComponent(tab))
       .then(function (r) { return r.json(); })
       .then(function (body) {
         if (!body.ok) throw new Error(body.error || 'Sheet yüklenemedi');
-        state.sheetHtml[tab] = body.html;
-        gridEl.innerHTML = body.html;
+        applySheetPayload(tab, body);
       })
       .catch(function (err) {
-        gridEl.innerHTML = '<p class="status">' + esc(err.message || String(err)) + '</p>';
+        state.loadedSheets[tab] = false;
+        if (gridEl && state.tab === tab) {
+          gridEl.innerHTML = '<p class="status">' + esc(err.message || String(err)) + '</p>';
+        }
       });
+    state.loadedSheets['_' + tab] = p;
+    return p;
   }
 
-  gridEl.addEventListener('change', function (e) {
-    if (!state.editing) return;
-    if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
-  });
-  gridEl.addEventListener('input', function (e) {
-    if (!state.editing) return;
-    if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
-  });
+  function renderTabContent(tab) {
+    if (tab === 'ÖZET') renderOzet();
+    else if (tab === 'LANSMAN') renderLansman();
+    else if (tab === 'SRP,WHS') renderPricing();
+    else if (tab === 'SİPARİŞ') renderSiparis();
+    else if (tab === 'SİP. ÖZET') renderSipOzet();
+    else renderBayi(tab);
+  }
 
-  // ---- render dispatch (Excel şablon HTML) ----
+  // ---- render: ÖZET anında; diğer sheet’ler lazy JSON ----
   function render() {
     if (!gridEl) return;
-    if (state.sheetHtml && state.sheetHtml[state.tab]) {
-      gridEl.innerHTML = state.sheetHtml[state.tab];
+    var t = state.tab;
+    if (!sheetNeedsLazy(t)) {
+      renderTabContent(t);
       return;
     }
-    ensureSheetLoaded(state.tab);
+    gridEl.innerHTML = '<p class="status">Sheet yükleniyor…</p>';
+    ensureSheetData(t).then(function () {
+      if (state.tab !== t) return;
+      if (!sheetNeedsLazy(t)) renderTabContent(t);
+    });
   }
 
   function matchFilter(r) {

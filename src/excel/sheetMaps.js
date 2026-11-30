@@ -136,9 +136,11 @@ const DEFAULT_CONFIG = {
   forceAbcRefresh: false
 };
 
-/** Index YTD son ayı: asOfMonth verilirse bir önceki ay (min 1, max 12) */
+/** Index YTD son ayı. Açık ytdEndMonth varsa onu kullan; yoksa asOfMonth-1. */
 function resolveYtdEndMonth(cfg = {}) {
-  if (cfg.ytdEndMonth != null && cfg.asOfMonth == null) return Number(cfg.ytdEndMonth);
+  if (cfg.ytdEndMonth != null && Number.isFinite(Number(cfg.ytdEndMonth))) {
+    return Math.min(12, Math.max(1, Number(cfg.ytdEndMonth)));
+  }
   const asOf = Number(cfg.asOfMonth != null ? cfg.asOfMonth : DEFAULT_CONFIG.asOfMonth);
   if (!Number.isFinite(asOf) || asOf <= 1) return 1;
   return Math.min(12, Math.max(1, asOf - 1));

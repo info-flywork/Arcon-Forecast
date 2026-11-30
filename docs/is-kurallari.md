@@ -15,12 +15,19 @@
 ---
 
 - **ABC eşikleri sabit:** kümülatif ciro %80 = A, %95 = B, kalan C.
-- **Pareto (ABC) yenileme:** **6 ayda bir** yeniden hesaplanır (sürekli her üretiminde değişmez).
+- **Pareto (ABC) yenileme:** **6 ayda bir** (toplantıdaki “3 ay” değil — onay: **6 ay**).
   - Snapshot: `data/pareto/{MARKA}.json` (marka + hesap ayı)
   - 6 ay dolmadan üretim → kilitli ABC uygulanır; yeni SKU’lar `C`
   - Erken yenileme: formda **ABC’yi şimdi yenile** / `forceAbcRefresh`
   - Özet: `abc.source` = `cached|recomputed|forced|initial`, `computedAt`, `nextDue`
-- **Lansman:** ilk girişin **%80**’i bayilere; **%20 depoda** kalır.
+  - Pareto **ciro** bazlı (adet değil).
+- **Lansman:**
+  - İlk giriş adedi **sabit değil** — marka/ürün bazlı gelir, değişebilir (dosya / giriş).
+  - Dağıtım: adedin **%80**’i bayilere, **%20 depoda** kalır (ör. 90 → 72 dağıt / 18 depo).
+  - Bayi payı: ilgili bayinin **nokta sayısı × raf min**. Raf min’i genelde **yurt dışı** belirler (“her mağazaya en az 3 veya 4”).
+  - **Lansman tarihi** değişebilir (nadiren); **adet değişmez** (risk/komite kilidi).
+  - Katalogda `DURUM=L` (yeşil) = lansman satırı; SO/SI forecast şablonda 0, adet **LANSMAN** sheet’te.
+  - Stok: lansman ürünü genelde **lansman tarihinden ~1 ay önce** depoya girer; daha erken stoğunda yoksa **normal** (`missingStock` uyarısı beklenen olabilir).
 - **BOYNER:** markaya göre opsiyonel (Sisley, LP’te yok). `includeBoyner` ile açılır.
 - **Index YTD:** çalışma ayına göre bir önceki aya kadar büyür (Kasım → Ocak–Ekim; Aralık → Ocak–Kasım).
 - **Sipariş ufku:** her zaman **3 aylık** tahmin.
@@ -31,16 +38,18 @@
   - Forecast = 0, sipariş = 0; actual (geçmiş SO/SI) yazılır
   - Stoksuz gri satır **silinmez** (şablon sadakati); `stockCheck.greyZero` ile uyarılır
 - **Katalog ↔ depo stok:** üretimi bloklamayan çapraz kontrol (`stockCheck`):
-  - `missingStock` — katalogda var, stok dosyasında yok
+  - `missingStock` — katalogda var, stok dosyasında yok (L ürünlerde lansman−1 aydan önce normal)
   - `orphanStock` — stokta var, katalogda yok
   - `greyZero` — gri ve stoksuz (uyarı; satır yine görünür)
   - `greyDropped` — eski alan (artık 0; satırlar düşülmez)
   - `aktifNoStock` — AKTİF ama depo/yoldaki 0
   - `greyKept` — çıktıdaki gri satır sayısı
-- **Diğer bayiler:** ayrı veri seti; bilgiler karşı taraftan gelecek (şimdilik placeholder / DİĞER).
-- **Bayi noktaları:** kaynak muhtemelen **SQL**; dosya yükleme yerine/yanına DB’den alınacak.
+- **Bayi sheet’leri:**
+  - Ana bayiler (ayrı sheet): **BEYMEN, SEPHORA, SEVİL, COMMUNITE**; **BOYNER** markaya göre opsiyonel.
+  - **DİĞER** sheet: kalan tüm küçük bayiler — örn. Kağan Parfümeri, MRA Turizm, Zümrüt Parfümeri, Altuğ, Bioritm, Dilay, vb. (Özcan `BAYI_NOKTA`’da `ARC.KAG`, `ARC.MRA`, `ARC.ZUM`…).
+- **Bayi noktaları:** kaynak muhtemelen **SQL**; şimdilik Özcan dosyası. Dosyadaki mağaza sayısı **kaynak gerçek** (ör. SEPHORA 49 → 49).
+  - Kod map: `ARC.BYP→BEYMEN`, `ARC.SPH→SEPHORA`, `ARC.SEV→SEVİL`, `ARC.COM→COMMUNITE`, `ARC.BOY→BOYNER`, geri kalan → `DİĞER`.
 - **Depo stok:** **Özcan Bey** — `STOK.xlsx` (`STOKKODU`, `ENVANTERMIKTARI`, `MARKA`…). Marka filtresi üretimde uygulanır (SISLEY → 733 SKU).
-- **Bayi noktaları:** **Özcan Bey** — `BAYI_NOKTA.xlsx` (`BAYI KODU`, `MAĞAZA KODU`…). `ARC.BYP→BEYMEN`, `ARC.SPH→SEPHORA`, `ARC.SEV→SEVİL`, `ARC.COM→COMMUNITE`, `ARC.BOY→BOYNER`, diğerleri → `DİĞER`.
 
 ---
 
@@ -54,4 +63,6 @@
 | Bayi noktaları | Muhtemel SQL entegrasyonu | IT / biz |
 | Depo stok | Özcan Bey’den alınacak | Özcan Bey |
 | Katalog–stok | Sürekli çapraz kontrol | Modül kuralı |
-| Pareto | 6 ayda bir hesap | Planlama |
+| Pareto | **6 ayda bir** hesap (3 ay değil); ciro bazlı | Planlama |
+| Lansman adet | Ürün/marka bazlı değişken; tarih değişince adet kilitli | Operasyon |
+| Raf min | Yurt dışı (ör. 3–4/mağaza); dağıtım = nokta × raf min, toplam %80 | Marka / yurt dışı |

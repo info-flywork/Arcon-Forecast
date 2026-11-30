@@ -71,7 +71,8 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
         .toLocaleUpperCase('tr-TR') === 'L';
     // Katalog L (yeşil) veya lansman dosyası / tarih → plana al
     let adet = l ? l.ilkGirisAdet : 0;
-    if (!adet && isL) adet = 90; // şablon/örnek varsayılan ilk giriş
+    // Adet sabit değil (marka/ürün); giriş yoksa L için örnek varsayılan 90
+    if (!adet && isL) adet = 90;
     if (!adet && !isL && !product.lansmanTarihi && !(l && l.lansmanTarihi)) continue;
 
     const tarih = (l && l.lansmanTarihi) || product.lansmanTarihi;

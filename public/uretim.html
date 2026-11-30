@@ -57,23 +57,22 @@
                 <label class="multi-opt"><input type="checkbox" name="bayi" value="DİĞER" checked /> Diğer bayiler</label>
               </div>
             </div>
-            <div class="field multi-dd" id="month-multi">
-              <span class="field-label">Çalışma ayları</span>
-              <button type="button" class="multi-trigger" id="month-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="month-summary">2026 - 11</span>
+            <div class="field multi-dd" id="zam1-multi">
+              <span class="field-label">1. Zam ayı</span>
+              <button type="button" class="multi-trigger" id="zam1-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="zam1-summary">Şubat</span>
               </button>
-              <div class="multi-panel" id="month-panel" hidden role="listbox" aria-multiselectable="true">
-                <!-- 2026-01 … 2027-12, JS ile doldurulur; max 4 seçim -->
-              </div>
+              <div class="multi-panel" id="zam1-panel" hidden role="listbox"></div>
             </div>
-            <label>1. Zam ayı <input name="zam1Month" type="number" min="1" max="12" value="2" /></label>
             <label>1. Zam oranı <input name="zam1Factor" type="number" step="0.01" value="1.03" /></label>
-            <label>2. Zam ayı <input name="zam2Month" type="number" min="1" max="12" value="7" /></label>
+            <div class="field multi-dd" id="zam2-multi">
+              <span class="field-label">2. Zam ayı</span>
+              <button type="button" class="multi-trigger" id="zam2-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="zam2-summary">Temmuz</span>
+              </button>
+              <div class="multi-panel" id="zam2-panel" hidden role="listbox"></div>
+            </div>
             <label>2. Zam oranı <input name="zam2Factor" type="number" step="0.01" value="1.03" /></label>
-            <label>Sipariş başlangıç ayı <input name="siparisStartMonth" type="number" min="1" max="12" value="7" /></label>
-            <label class="check">ABC’yi şimdi yenile (Pareto)
-              <input type="checkbox" name="forceAbcRefresh" value="1" />
-            </label>
           </div>
         </section>
 
@@ -87,7 +86,6 @@
             <label>Bayi Noktaları <input type="file" name="noktalar" accept=".csv,.xlsx" /></label>
             <label>Lansman planı <input type="file" name="lansman" accept=".csv,.xlsx" /></label>
             <label>Depo stok <input type="file" name="stok" accept=".csv,.xlsx" /></label>
-            <label>Sipariş özet (POSM) <input type="file" name="sipOzet" accept=".csv,.xlsx" /></label>
           </div>
         </section>
 

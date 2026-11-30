@@ -352,17 +352,49 @@ function applyTint(hex, tint) {
   return `#${h(Math.max(0, Math.min(255, r)))}${h(Math.max(0, Math.min(255, g)))}${h(Math.max(0, Math.min(255, b)))}`;
 }
 
+/** path+mtime → workbook; path+mtime+sheet → html */
+const wbCache = new Map();
+const htmlCache = new Map();
+const CACHE_MAX = 8;
+
+function cacheKey(filePath) {
+  const st = fs.statSync(filePath);
+  return `${filePath}::${st.mtimeMs}::${st.size}`;
+}
+
+function trimCache(map) {
+  while (map.size > CACHE_MAX) {
+    const first = map.keys().next().value;
+    map.delete(first);
+  }
+}
+
+async function loadWorkbookCached(filePath) {
+  const key = cacheKey(filePath);
+  if (wbCache.has(key)) return wbCache.get(key);
+  const wb = await loadWorkbookSafe(filePath);
+  wbCache.clear(); // eski mtime’ları düş
+  wbCache.set(key, wb);
+  return wb;
+}
+
 /**
- * Excel sheet → stil koruyan HTML tablo.
+ * Excel sheet → stil koruyan HTML tablo (workbook + HTML önbellekli).
  */
 async function workbookSheetToHtml(filePath, sheetName) {
   if (!filePath || !fs.existsSync(filePath)) {
     throw new Error('Excel dosyası bulunamadı');
   }
-  const wb = await loadWorkbookSafe(filePath);
+  const key = `${cacheKey(filePath)}::${sheetName}`;
+  if (htmlCache.has(key)) return htmlCache.get(key);
+
+  const wb = await loadWorkbookCached(filePath);
   const ws = wb.getWorksheet(sheetName);
   if (!ws) throw new Error('Sheet bulunamadı: ' + sheetName);
-  return worksheetToHtml(ws, sheetName);
+  const payload = worksheetToHtml(ws, sheetName);
+  htmlCache.set(key, payload);
+  trimCache(htmlCache);
+  return payload;
 }
 
 function escapeHtml(s) {

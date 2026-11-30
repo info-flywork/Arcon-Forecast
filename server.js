@@ -267,36 +267,21 @@ app.post(
       const zam2Month = Number(req.body.zam2Month || 7);
       const zam1Factor = Number(req.body.zam1Factor || 1.03);
       const zam2Factor = Number(req.body.zam2Factor || 1.03);
-      const siparisStartMonth = Number(req.body.siparisStartMonth || 1);
       const lansmanRatio = 0.8; // sabit %80 bayi / %20 depo
       const donemParts = String(req.body.donem || '2026/2027').split('/');
       const baseYear = Number(donemParts[0]) || 2026;
       const forecastYear = Number(donemParts[1]) || (baseYear + 1);
       const priorYear = baseYear - 1;
 
-      const workRaw = req.body.workMonth;
-      const workMonths = (Array.isArray(workRaw) ? workRaw : (workRaw != null && workRaw !== '' ? [workRaw] : []))
-        .map((v) => String(v).trim())
-        .filter((v) => /^\d{4}-\d{2}$/.test(v))
-        .sort();
-      // Index YTD: seçilen baz yıl aylarının en büyüğü; yalnızca forecast yılı seçildiyse yıl sonu
-      const basePrefix = String(baseYear) + '-';
-      const forecastPrefix = String(forecastYear) + '-';
-      const monthsBase = workMonths
-        .filter((v) => v.startsWith(basePrefix))
-        .map((v) => Number(v.slice(5)));
-      let asOfMonth = Number(req.body.asOfMonth || 11);
-      if (monthsBase.length) asOfMonth = Math.max(...monthsBase);
-      else if (workMonths.some((v) => v.startsWith(forecastPrefix))) asOfMonth = 12;
+      // Bu ekran yıllık üretim: Index YTD tam yıl (Oca–Ara baz yıl), sipariş Ocak’tan
+      const workMonths = [];
+      const asOfMonth = 12;
+      const siparisStartMonth = 1;
 
       const includeBoyner = selectedBayiler.includes('BOYNER');
       const bayiler = selectedBayiler.length
         ? selectedBayiler
         : ['BEYMEN', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
-      const forceAbcRefresh =
-        req.body.forceAbcRefresh === '1' ||
-        req.body.forceAbcRefresh === 'true' ||
-        req.body.forceAbcRefresh === 'on';
 
       const inputs = await parseAllInputs({ ...files, brand });
       if (!inputs.catalog.length) {
@@ -311,6 +296,7 @@ app.post(
         forecastYear,
         priorYear,
         asOfMonth,
+        ytdEndMonth: 12, // yıllık: baz yıl Oca–Ara index
         workMonths,
         includeBoyner,
         bayiler,
@@ -318,7 +304,7 @@ app.post(
         zam2: { month: zam2Month, factor: zam2Factor },
         siparisStartMonth,
         lansmanRatio,
-        forceAbcRefresh
+        forceAbcRefresh: false
       });
 
       const outName = `forecast-${brand}-${Date.now()}.xlsx`;
