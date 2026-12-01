@@ -3,42 +3,177 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ARCON Forecast Çalışması</title>
+  <title>ARCON Forecast</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
-  <div class="page hub-page" id="hub-root">
-    <header class="hero hero-compact">
-      <p class="brand">ARCON</p>
-      <div class="hub-title-row">
-        <div>
-          <h1 id="hub-title">Forecast Çalışması</h1>
-          <p class="lead">Marka seçin, aylık sell-out yükleyin, geçmiş ayları dondurulmuş haliyle inceleyin.</p>
-        </div>
-        <div class="hub-actions">
-          <label class="donem-label hub-year">Dönem
-            <select id="hub-year"></select>
-          </label>
-          <a class="btn-secondary" href="/uretim.html">Yeni dönem hesapla</a>
-        </div>
+<body class="erp-body">
+  <div class="erp-app" id="hub-root">
+    <header class="erp-top">
+      <div class="erp-brand-mark">ARCON <span>Forecast</span></div>
+      <nav id="brand-tabs" class="erp-brands" aria-label="Markalar"></nav>
+      <div class="erp-top-actions">
+        <label class="donem-label hub-year">Dönem
+          <select id="hub-year"></select>
+        </label>
       </div>
     </header>
 
-    <main>
-      <nav id="brand-tabs" class="brand-tabs" aria-label="Markalar"></nav>
-      <p id="hub-status" class="status" aria-live="polite"></p>
+    <div class="erp-shell">
+      <aside class="erp-side" aria-label="Modüller">
+        <p class="erp-side-label">Modül</p>
+        <nav class="erp-side-nav" id="erp-mod-nav">
+          <button type="button" class="erp-nav-btn" data-view="uretim" id="nav-uretim">Yıllık üretim</button>
+          <button type="button" class="erp-nav-btn" data-view="forecast" id="nav-forecast" disabled>Forecast çalışma</button>
+        </nav>
+        <p class="erp-side-label erp-sheets-label hidden" id="erp-sheets-label">Sheetler</p>
+        <nav class="erp-side-nav erp-sheets" id="erp-sheets" aria-label="Sheetler"></nav>
+        <p id="hub-status" class="erp-side-status" aria-live="polite"></p>
+      </aside>
 
-      <section id="hub-empty" class="panel hub-empty hidden">
-        <h2 id="hub-empty-title">Henüz yıllık forecast yok</h2>
-        <p>Bu marka için seçili dönemde çalışma oluşturulmamış. Kasımda yıllık üretimi bir kez çalıştırın.</p>
-        <a id="hub-empty-cta" class="btn-primary" href="/uretim.html">Yıllık forecast üret</a>
-      </section>
+      <main class="erp-main">
+        <p id="status" class="status erp-global-status" aria-live="polite"></p>
 
-      <section id="hub-months" class="hub-months hidden">
-        <div class="hub-meta" id="hub-meta"></div>
-        <div class="month-grid" id="month-grid"></div>
-      </section>
-    </main>
+        <!-- Boş çalışma -->
+        <section id="hub-empty" class="erp-panel hub-empty hidden">
+          <h2 id="hub-empty-title">Henüz yıllık forecast yok</h2>
+          <p>Bu marka / dönem için çalışma yok. Soldan <b>Yıllık üretim</b> ile bir kez hesaplayın; aylık gerçekleşen dataları sonra Forecast içinde girersiniz.</p>
+          <button type="button" class="btn-primary" id="hub-empty-cta">Yıllık üretime git</button>
+        </section>
+
+        <!-- Üretim -->
+        <section id="view-uretim" class="erp-panel hidden">
+          <div class="erp-panel-head">
+            <div>
+              <h1>Yıllık üretim</h1>
+              <p class="erp-lead">Dosyaları yükleyip bir kez Excel / forecast üretin.</p>
+            </div>
+          </div>
+
+          <form id="forecast-form" class="erp-form">
+            <section>
+              <div class="section-head">
+                <h2>Ayarlar</h2>
+                <div class="donem-wrap">
+                  <label class="donem-label">Dönem
+                    <select name="donem" id="donem-select" title="Baz yıl / Forecast yılı">
+                      <option value="2026/2027" selected>2026/2027</option>
+                    </select>
+                  </label>
+                  <button type="button" class="donem-next" id="donem-next" title="Sonraki dönemi aç">Yeni dönem</button>
+                </div>
+              </div>
+              <div class="grid settings">
+                <label>Marka
+                  <select name="brand" id="form-brand">
+                    <option value="LA PRAIRIE">La Prairie</option>
+                    <option value="SISLEY" selected>Sisley</option>
+                    <option value="GIVENCHY">Givenchy</option>
+                    <option value="DOLCE&GABBANA">Dolce&amp;Gabbana</option>
+                    <option value="HERMES">Hermès</option>
+                    <option value="CAROLINA HERRERA">Carolina Herrera</option>
+                    <option value="RABANNE">Rabanne</option>
+                    <option value="SENSAI">Sensai</option>
+                    <option value="JEAN PAUL GAULTIER">Jean Paul Gaultier</option>
+                  </select>
+                </label>
+                <div class="field multi-dd" id="bayi-multi">
+                  <span class="field-label">Bayi</span>
+                  <button type="button" class="multi-trigger" id="bayi-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="bayi-summary">5 bayi seçili</span>
+                  </button>
+                  <div class="multi-panel" id="bayi-panel" hidden role="listbox" aria-multiselectable="true">
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="BEYMEN" checked /> Beymen</label>
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="SEPHORA" checked /> Sephora</label>
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="SEVİL" checked /> Sevil</label>
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="BOYNER" /> Boyner</label>
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="COMMUNITE" checked /> Communite</label>
+                    <label class="multi-opt"><input type="checkbox" name="bayi" value="DİĞER" checked /> Diğer bayiler</label>
+                  </div>
+                </div>
+                <div class="field multi-dd" id="zam1-multi">
+                  <span class="field-label">1. Zam ayı</span>
+                  <button type="button" class="multi-trigger" id="zam1-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="zam1-summary">Şubat</span>
+                  </button>
+                  <div class="multi-panel" id="zam1-panel" hidden role="listbox"></div>
+                </div>
+                <label>1. Zam oranı <input name="zam1Factor" type="number" step="0.01" value="1.03" /></label>
+                <div class="field multi-dd" id="zam2-multi">
+                  <span class="field-label">2. Zam ayı</span>
+                  <button type="button" class="multi-trigger" id="zam2-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="zam2-summary">Temmuz</span>
+                  </button>
+                  <div class="multi-panel" id="zam2-panel" hidden role="listbox"></div>
+                </div>
+                <label>2. Zam oranı <input name="zam2Factor" type="number" step="0.01" value="1.03" /></label>
+              </div>
+            </section>
+
+            <section>
+              <div class="grid files">
+                <label>Marka dosyası/katalogu <input type="file" name="catalog" accept=".csv,.xlsx" /></label>
+                <label>INDEX DATA (SO) <input type="file" name="indexData" accept=".csv,.xlsx" /></label>
+                <label>INDEX DATA SI <input type="file" name="indexDataSi" accept=".csv,.xlsx" /></label>
+                <label id="label-so">SO 2026 <input type="file" name="so2026" accept=".csv,.xlsx" /></label>
+                <label id="label-si">SI 2026 <input type="file" name="si2026" accept=".csv,.xlsx" /></label>
+                <label>Bayi Noktaları <input type="file" name="noktalar" accept=".csv,.xlsx" /></label>
+                <label>Lansman planı <input type="file" name="lansman" accept=".csv,.xlsx" /></label>
+                <label>Depo stok <input type="file" name="stok" accept=".csv,.xlsx" /></label>
+              </div>
+            </section>
+
+            <div class="actions">
+              <button type="submit" id="btn-generate" class="btn-primary">Excel üret</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Forecast çalışma -->
+        <section id="view-forecast" class="erp-panel result-wide hidden">
+          <div class="erp-panel-head">
+            <div>
+              <h1 id="sonuc-title">Forecast</h1>
+              <p class="erp-lead hidden" id="sonuc-lead"></p>
+            </div>
+          </div>
+
+          <section id="result" class="panel result erp-result">
+            <div id="sellout-bar" class="sellout-bar">
+              <div class="sellout-title">Aylık gerçekleşen (SELL OUT)</div>
+              <div id="sellout-fields" class="sellout-fields">
+                <label class="sellout-field">
+                  <span class="sellout-label">Ay</span>
+                  <select id="sellout-month"></select>
+                </label>
+                <label class="sellout-field">
+                  <span class="sellout-label">Yıl</span>
+                  <input id="sellout-year" type="number" min="2020" max="2040" step="1" />
+                </label>
+                <label class="sellout-field grow">
+                  <span class="sellout-label">Dosya</span>
+                  <input id="sellout-file" type="file" accept=".csv,.xlsx" />
+                </label>
+                <button type="button" id="btn-sellout" class="btn-primary">Sell-out işle</button>
+              </div>
+              <a id="download" class="btn-download" href="#" download>Excel indir</a>
+              <span id="sellout-status" class="status" aria-live="polite"></span>
+            </div>
+
+            <div id="tabs" class="tabs erp-tabs-hidden" hidden></div>
+            <div id="grid" class="grid-wrap"></div>
+          </section>
+        </section>
+
+        <!-- Gizli hub kalıntıları (JS uyumu) -->
+        <section id="hub-workspace" class="hidden" aria-hidden="true">
+          <button type="button" id="hub-open-work" hidden>Çalışmayı aç</button>
+          <span id="hub-work-title" hidden></span>
+          <span id="hub-work-desc" hidden></span>
+        </section>
+        <a id="back-hub" href="/" hidden>hub</a>
+        <span id="hub-title" hidden>Forecast Çalışması</span>
+      </main>
+    </div>
   </div>
   <script src="/app.js"></script>
 </body>

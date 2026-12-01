@@ -1,10 +1,15 @@
 'use strict';
 
-const { isGrey } = require('../engine/greyStock');
+const { isGrey, sortAktifThenGrey } = require('../engine/greyStock');
 
 function round(x) {
   const n = Number(x);
   return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+function roundMoney(x) {
+  const n = Number(x);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
 }
 
 function shapeBayiRows(rows) {
@@ -19,11 +24,15 @@ function shapeBayiRows(rows) {
         siA: round(s.siActual),
         siF: round(s.siForecast),
         siAf: round(s.siActualFy),
-        soFc: round(s.soForecastCiro),
-        siFc: round(s.siForecastCiro)
+        soAc: roundMoney(s.soActualCiro),
+        soFc: roundMoney(s.soForecastCiro),
+        siAc: roundMoney(s.siActualCiro),
+        siFc: roundMoney(s.siForecastCiro)
       };
     }
+    const y = row.ytd || {};
     const p = row.product || {};
+    const durumUp = String(p.durum || '').trim().toLocaleUpperCase('tr-TR');
     return {
       ref: p.referans1 || p.barkod1 || '',
       urun: p.urun || '',
@@ -38,29 +47,98 @@ function shapeBayiRows(rows) {
       referans2: p.referans2 || '',
       bayiDurum: p.bayiDurum || '',
       grey: isGrey(p),
+      lansman: durumUp === 'L' || durumUp === 'LANSMAN',
       abc: p.abc || '',
+      // Forecast Index: satır override (bayi+ref); yoksa boş — mağaza doldurur
       index: round(row.index),
+      indexOverride: row.indexOverride != null && row.indexOverride !== ''
+        ? round(row.indexOverride)
+        : (p.indexOverride != null && p.indexOverride !== '' ? round(p.indexOverride) : null),
+      indexYtd: round(row.indexYtd != null ? row.indexYtd : row.index),
+      ytd: {
+        soA: round(y.soActual),
+        soF: round(y.soForecast),
+        soAf: 0,
+        soAc: roundMoney(y.soActualCiro),
+        soFc: roundMoney(y.soForecastCiro),
+        siA: round(y.siActual),
+        siF: round(y.siForecast),
+        siAf: 0,
+        siAc: roundMoney(y.siActualCiro),
+        siFc: roundMoney(y.siForecastCiro)
+      },
       months
     };
   });
 }
 
 function shapeLansman(result) {
-  return (result.lansmanPlans || [])
-    .map((l) => {
-      const p = l.product || {};
-      return {
-        ref: p.referans1 || p.barkod1 || '',
-        urun: p.urun || '',
-        tarih: l.lansmanTarihi || '',
-        ay: l.month || null,
-        adet: l.lansmanAdet || 0,
-        dagitilan: l.distributeTotal || 0,
-        depo: l.depoKalan || 0,
-        byBayi: l.byBayi || {}
-      };
-    })
-    .filter((x) => x.adet || x.dagitilan);
+  const planByKey = new Map();
+  for (const l of result.lansmanPlans || []) {
+    const p = l.product || {};
+    const key = String(p.referans1 || p.barkod1 || '').trim();
+    if (key) planByKey.set(key, l);
+  }
+  const bayiler = Object.keys(result.bayiForecasts || {});
+
+  const rows = (result.catalog || []).map((p) => {
+    const key = String(p.referans1 || p.barkod1 || '').trim();
+    if (!key) return null;
+    const l = planByKey.get(key);
+    const durumUp = String(p.durum || '').trim().toLocaleUpperCase('tr-TR');
+    const isL = durumUp === 'L' || durumUp === 'LANSMAN';
+    const byBayiMonth = (l && l.byBayiMonth) || {};
+    const byBayiMonthTo = (l && l.byBayiMonthTo) || {};
+    const totalUnit = {};
+    const totalTo = {};
+    for (let m = 1; m <= 12; m++) {
+      let u = 0;
+      let t = 0;
+      for (const b of bayiler) {
+        u += (byBayiMonth[b] && byBayiMonth[b][m]) || 0;
+        t += (byBayiMonthTo[b] && byBayiMonthTo[b][m]) || 0;
+      }
+      totalUnit[m] = round(u);
+      totalTo[m] = roundMoney(t);
+    }
+    const shapedBayiMonth = {};
+    const shapedBayiMonthTo = {};
+    for (const b of bayiler) {
+      shapedBayiMonth[b] = {};
+      shapedBayiMonthTo[b] = {};
+      for (let m = 1; m <= 12; m++) {
+        shapedBayiMonth[b][m] = round((byBayiMonth[b] && byBayiMonth[b][m]) || 0);
+        shapedBayiMonthTo[b][m] = roundMoney((byBayiMonthTo[b] && byBayiMonthTo[b][m]) || 0);
+      }
+    }
+    return {
+      ref: key,
+      urun: p.urun || '',
+      durum: p.durum || (isGrey(p) ? 'DELİST' : 'AKTİF'),
+      aks: p.aks || '',
+      commLine: p.commLine || '',
+      hier: p.productHierarchy || '',
+      cinsiyet: p.cinsiyet || '',
+      barkod1: p.barkod1 || '',
+      barkod2: p.barkod2 || '',
+      referans2: p.referans2 || '',
+      grey: isGrey(p),
+      lansman: isL,
+      tarih: (l && (l.lansmanTarihi || (l.product && l.product.lansmanTarihi))) || p.lansmanTarihi || '',
+      ay: (l && l.month) || null,
+      adet: (l && l.lansmanAdet) || 0,
+      ratio: (l && l.ratio) != null ? Number(l.ratio) : 0.8,
+      dagitilan: (l && l.distributeTotal) || 0,
+      depo: (l && l.depoKalan) || 0,
+      byBayi: (l && l.byBayi) || {},
+      byBayiMonth: shapedBayiMonth,
+      byBayiMonthTo: shapedBayiMonthTo,
+      totalUnit,
+      totalTo
+    };
+  }).filter(Boolean);
+
+  return sortAktifThenGrey(rows);
 }
 
 function shapeSiparis(result) {
@@ -84,24 +162,40 @@ function shapeSiparis(result) {
 function shapePricing(result) {
   const catalog = result.catalog || [];
   const pricesByRef = result.pricesByRef || {};
+  const cfg = result.config || {};
   return catalog.map((p) => {
     const key = p.referans1 || p.barkod1 || '';
     const prices = pricesByRef[key] || { psf: {}, whs: {} };
     const psf = {};
     const whs = {};
     for (let m = 1; m <= 12; m++) {
-      psf[m] = round(prices.psf && prices.psf[m]);
-      whs[m] = round(prices.whs && prices.whs[m]);
+      psf[m] = roundMoney(prices.psf && prices.psf[m]);
+      whs[m] = roundMoney(prices.whs && prices.whs[m]);
     }
+    const durum = String(p.durum || '').trim().toLocaleUpperCase('tr-TR');
     return {
       ref: key,
       urun: p.urun || '',
+      durum: p.durum || '',
+      lansmanTarihi: p.lansmanTarihi || '',
+      aks: p.aks || '',
+      commLine: p.commLine || '',
+      cinsiyet: p.cinsiyet || '',
+      barkod1: p.barkod1 || '',
       grey: isGrey(p),
+      lansman: durum === 'L' || durum === 'LANSMAN',
       abc: p.abc || '',
-      psf2026: round(p.psf2026),
-      whs2026: round(p.whs2026),
+      psf2026: roundMoney(p.psf2026),
+      whs2026: roundMoney(p.whs2026),
       psf,
-      whs
+      whs,
+      tsf: roundMoney(prices.tsf),
+      psfKdvSiz: roundMoney(prices.psfKdvSiz),
+      psfKdvDahil: roundMoney(prices.psfKdvDahil || (prices.psf && prices.psf[12]) || 0),
+      zam1Month: Number((cfg.zam1 && cfg.zam1.month) || 2),
+      zam2Month: Number((cfg.zam2 && cfg.zam2.month) || 7),
+      zam1Factor: Number((cfg.zam1 && cfg.zam1.factor) || 1.03),
+      zam2Factor: Number((cfg.zam2 && cfg.zam2.factor) || 1.03)
     };
   }).filter((r) => r.ref);
 }

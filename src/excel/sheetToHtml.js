@@ -262,8 +262,8 @@ function worksheetToHtml(ws, sheetName) {
         }
       }
       if (isGreyRow) {
-        styles.push('background:#e8e8e8');
-        styles.push('color:#666666');
+        styles.push('background:#a6a6a6');
+        styles.push('color:#111111');
       } else if (isLansmanRow) {
         styles.push('background:#c5e0b3');
       } else if (isAktifRow) {

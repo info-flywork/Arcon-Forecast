@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ARCON ERP — Görsel Mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #e8eaed;
+      --shell: #ffffff;
+      --sidebar: #1c1f24;
+      --sidebar-muted: #9aa0a8;
+      --sidebar-active: #2a2f36;
+      --ink: #15181c;
+      --muted: #5f6772;
+      --line: #d5d9de;
+      --accent: #c45c5c;
+      --accent-soft: #f8ecec;
+      --ok: #1f7a4c;
+      --warn: #9a6b12;
+      --chip: #f3f4f6;
+      --font: "IBM Plex Sans", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--bg);
+    }
+    .banner {
+      background: #111;
+      color: #fff;
+      font-size: 0.8rem;
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+    }
+    .banner a { color: #f0c4c4; }
+    .app {
+      display: grid;
+      grid-template-columns: 228px 1fr;
+      min-height: calc(100vh - 34px);
+    }
+    .sidebar {
+      background: var(--sidebar);
+      color: #fff;
+      padding: 18px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .logo {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 4px 10px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .logo strong {
+      letter-spacing: 0.22em;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .logo span { color: var(--accent); font-size: 0.7rem; }
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--sidebar-muted);
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 0.88rem;
+      cursor: default;
+    }
+    .nav button.active {
+      background: var(--sidebar-active);
+      color: #fff;
+      font-weight: 600;
+    }
+    .nav button .tag {
+      float: right;
+      font-size: 0.68rem;
+      color: #c8ccd2;
+      background: rgba(255,255,255,0.08);
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+    .side-foot {
+      margin-top: auto;
+      padding: 12px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.75rem;
+      color: var(--sidebar-muted);
+      line-height: 1.4;
+    }
+    .main { display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--shell);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .crumb { font-size: 0.82rem; color: var(--muted); }
+    .crumb b { color: var(--ink); font-weight: 600; }
+    .search {
+      margin-left: auto;
+      width: min(320px, 36vw);
+      background: var(--chip);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .user {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: #2a2f36; color: #fff;
+      display: grid; place-items: center;
+      font-size: 0.7rem; font-weight: 700;
+    }
+    .content {
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      gap: 14px;
+      padding: 16px;
+      align-items: start;
+    }
+    .panel {
+      background: var(--shell);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .panel-h {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .panel-h h1 {
+      margin: 0 0 4px;
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+    .panel-h p { margin: 0; color: var(--muted); font-size: 0.82rem; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 7px;
+      padding: 7px 11px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: default;
+    }
+    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn.ghost { background: var(--accent-soft); border-color: #e7c7c7; color: #8a3d3d; }
+    .filters {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      background: #fafafa;
+    }
+    .chip {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .chip b { color: var(--ink); font-weight: 600; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 12px 16px;
+    }
+    .kpi {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fff;
+    }
+    .kpi .l { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+    .kpi .v { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .kpi .s { font-size: 0.72rem; margin-top: 2px; }
+    .kpi .s.ok { color: var(--ok); }
+    .kpi .s.warn { color: var(--warn); }
+    .tabs {
+      display: flex; gap: 0; padding: 0 12px;
+      border-bottom: 1px solid var(--line);
+      overflow-x: auto;
+    }
+    .tabs span {
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .tabs span.on {
+      color: var(--ink);
+      font-weight: 600;
+      border-bottom-color: var(--accent);
+    }
+    .table-wrap { overflow: auto; max-height: 420px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 8px 10px;
+      white-space: nowrap;
+      text-align: right;
+    }
+    th {
+      position: sticky; top: 0;
+      background: #f5f6f7;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      z-index: 1;
+    }
+    td.l, th.l { text-align: left; }
+    td.ref { font-family: var(--mono); font-weight: 500; }
+    tr:hover td { background: #fafbfc; }
+    .idx {
+      display: inline-block;
+      min-width: 44px;
+      padding: 2px 6px;
+      border: 1px solid #e7b0b0;
+      border-radius: 4px;
+      background: #fff7f7;
+      text-align: right;
+    }
+    .right .panel { position: sticky; top: 16px; }
+    .right .panel-h { padding-bottom: 12px; }
+    .right h2 { margin: 0; font-size: 0.95rem; }
+    .flow { list-style: none; margin: 0; padding: 8px 0 12px; }
+    .flow li {
+      display: grid;
+      grid-template-columns: 22px 1fr;
+      gap: 10px;
+      padding: 10px 16px;
+      font-size: 0.8rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .flow li:last-child { border-bottom: 0; }
+    .dot {
+      width: 22px; height: 22px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 0.68rem; font-weight: 700;
+      background: var(--chip); color: var(--muted);
+    }
+    .flow li.done .dot { background: #e7f5ee; color: var(--ok); }
+    .flow li.now .dot { background: var(--accent-soft); color: var(--accent); }
+    .flow .t { font-weight: 600; margin-bottom: 2px; }
+    .flow .d { color: var(--muted); font-size: 0.74rem; line-height: 1.35; }
+    .mods {
+      padding: 12px 16px 16px;
+      display: grid;
+      gap: 8px;
+    }
+    .mod {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      background: #fafafa;
+      font-size: 0.78rem;
+    }
+    .mod b { display: block; margin-bottom: 2px; }
+    .mod span { color: var(--muted); }
+    @media (max-width: 1100px) {
+      .content { grid-template-columns: 1fr; }
+      .kpis { grid-template-columns: 1fr 1fr; }
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span>Sadece görsel mockup — ERP görünümü nasıl olurdu (işlev yok)</span>
+    <a href="/">← Mevcut uygulamaya dön</a>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="logo">
+        <strong>ARCON</strong>
+        <span>ERP</span>
+      </div>
+      <nav class="nav" aria-label="Modüller">
+        <button type="button">Ana Sayfa</button>
+        <button type="button" class="active">Forecast Çalışmaları <span class="tag">canlı</span></button>
+        <button type="button">Satış · Sell-Out / In</button>
+        <button type="button">Katalog &amp; Index</button>
+        <button type="button">Lansman</button>
+        <button type="button">Fiyat · SRP / WHS</button>
+        <button type="button">Sipariş</button>
+        <button type="button">Raporlar</button>
+        <button type="button">Ayarlar</button>
+      </nav>
+      <div class="side-foot">
+        Modüller tek ekranda hub + Excel önizleme yerine
+        sol menüden ayrılır. Forecast bir “çalışma” kaydı olur.
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb">Forecast / <b>SISLEY</b> / 2026–2027</div>
+        <div class="search">SKU, referans veya bayi ara…</div>
+        <div class="user"><span class="avatar">PL</span> Planlama</div>
+      </header>
+
+      <div class="content">
+        <section class="panel">
+          <div class="panel-h">
+            <div>
+              <h1>Forecast Çalışması</h1>
+              <p>Marka dönemi bir ERP kaydı: yıllık üretim → aylık sell-out → dondurma → rapor</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn ghost">Sell-out yükle</button>
+              <button type="button" class="btn">Excel indir</button>
+              <button type="button" class="btn primary">Kaydet</button>
+            </div>
+          </div>
+
+          <div class="filters">
+            <span class="chip">Marka <b>SISLEY</b></span>
+            <span class="chip">Dönem <b>2026/2027</b></span>
+            <span class="chip">Durum <b>Canlı</b></span>
+            <span class="chip">Açık ay <b>Aralık</b></span>
+          </div>
+
+          <div class="kpis">
+            <div class="kpi"><div class="l">Bayi</div><div class="v">5</div><div class="s ok">TOTAL dahil</div></div>
+            <div class="kpi"><div class="l">SKU</div><div class="v">359</div><div class="s">AKTİF + L + DELİST</div></div>
+            <div class="kpi"><div class="l">Index girilen</div><div class="v">42</div><div class="s warn">317 bekliyor</div></div>
+            <div class="kpi"><div class="l">Actual 2027</div><div class="v">Oca–Ara</div><div class="s ok">Fake / yüklenen data</div></div>
+          </div>
+
+          <div class="tabs">
+            <span>ÖZET</span>
+            <span class="on">TOTAL</span>
+            <span>BEYMEN</span>
+            <span>COMMUNITE</span>
+            <span>SEVİL</span>
+            <span>SEPHORA</span>
+            <span>DİĞER</span>
+            <span>LANSMAN</span>
+            <span>SRP,WHS</span>
+            <span>SİPARİŞ</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="l">Durum</th>
+                  <th class="l">Ürün</th>
+                  <th class="l">Referans</th>
+                  <th>Forecast Index</th>
+                  <th>Actual 2026</th>
+                  <th>Forecast 2027</th>
+                  <th>Index</th>
+                  <th>Actual 2027</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="l">AKTİF</td>
+                  <td class="l">Ecological Compound 125 ml</td>
+                  <td class="l ref">SLY103200</td>
+                  <td><span class="idx">300</span></td>
+                  <td>15</td><td>45</td><td>300</td><td>12</td>
+                </tr>
+                <tr>
+                  <td class="l">AKTİF</td>
+                  <td class="l">Black Rose Cream Mask</td>
+                  <td class="l ref">SLY106105</td>
+                  <td><span class="idx">250</span></td>
+                  <td>10</td><td>25</td><td>250</td><td>9</td>
+                </tr>
+                <tr>
+                  <td class="l">AKTİF</td>
+                  <td class="l">Supremÿa At Night</td>
+                  <td class="l ref">SLY108200</td>
+                  <td><span class="idx">220</span></td>
+                  <td>8</td><td>18</td><td>225</td><td>6</td>
+                </tr>
+                <tr>
+                  <td class="l">L</td>
+                  <td class="l">Platinum Rare Night Elixir</td>
+                  <td class="l ref">LP142002</td>
+                  <td><span class="idx">180</span></td>
+                  <td>13</td><td>23</td><td>177</td><td>4</td>
+                </tr>
+                <tr>
+                  <td class="l">AKTİF</td>
+                  <td class="l">All Day All Year</td>
+                  <td class="l ref">SLY152400</td>
+                  <td><span class="idx">110</span></td>
+                  <td>22</td><td>24</td><td>109</td><td>18</td>
+                </tr>
+                <tr>
+                  <td class="l">DELİST</td>
+                  <td class="l">Echantillon Pack</td>
+                  <td class="l ref">SLY999001</td>
+                  <td><span class="idx">—</span></td>
+                  <td>0</td><td>0</td><td>—</td><td>0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="right">
+          <div class="panel">
+            <div class="panel-h">
+              <h2>İş akışı</h2>
+            </div>
+            <ol class="flow">
+              <li class="done">
+                <span class="dot">✓</span>
+                <div><div class="t">Yıllık üretim</div><div class="d">2026 SO/SI + index → 2027 forecast</div></div>
+              </li>
+              <li class="now">
+                <span class="dot">2</span>
+                <div><div class="t">Aylık sell-out</div><div class="d">Actual 2027 kolonları data ile dolar</div></div>
+              </li>
+              <li>
+                <span class="dot">3</span>
+                <div><div class="t">Ayı dondur</div><div class="d">Snapshot; geçmiş ay salt okunur</div></div>
+              </li>
+              <li>
+                <span class="dot">4</span>
+                <div><div class="t">Rapor / Excel</div><div class="d">Özet, sipariş, bayi çıktıları</div></div>
+              </li>
+            </ol>
+            <div class="mods">
+              <div class="mod"><b>Satış modülü</b><span>SO/SI yükleme, ay kapatma</span></div>
+              <div class="mod"><b>Master data</b><span>Katalog, Index, SRP/WHS</span></div>
+              <div class="mod"><b>Planlama</b><span>Forecast Index, lansman, sipariş</span></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

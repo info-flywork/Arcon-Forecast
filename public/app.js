@@ -10,6 +10,27 @@
   var isHubPage = !isSonucPage && !isUretimPage && (
     pathName === '/' || /index\.html$/i.test(pathName) || pathName === ''
   );
+  // Tek sayfa ERP kabuğu (index): üretim + forecast aynı DOM’da
+  var isAppShell = isHubPage && !!document.getElementById('erp-mod-nav');
+
+  // Eski URL’ler → tek sayfaya
+  if (isUretimPage || isSonucPage) {
+    var rq = queryParams();
+    var dest = '/?';
+    if (isUretimPage) {
+      dest += 'view=uretim';
+      if (rq.get('brand')) dest += '&brand=' + encodeURIComponent(rq.get('brand'));
+      if (rq.get('donem')) dest += '&donem=' + encodeURIComponent(rq.get('donem'));
+    } else {
+      dest += 'view=forecast';
+      if (rq.get('job') || rq.get('jobId')) dest += '&job=' + encodeURIComponent(rq.get('job') || rq.get('jobId'));
+      if (rq.get('brand')) dest += '&brand=' + encodeURIComponent(rq.get('brand'));
+      if (rq.get('year')) dest += '&year=' + encodeURIComponent(rq.get('year'));
+      if (rq.get('ro') === '1') dest += '&ro=1';
+    }
+    location.replace(dest);
+    return;
+  }
 
   function queryParams() {
     try { return new URLSearchParams(location.search || ''); }
@@ -51,7 +72,7 @@
     summary: null,
     jobId: null,
     snapshot: null,
-    draft: { actuals: {}, forecasts: {}, lansman: {} },
+    draft: { actuals: {}, forecasts: {}, lansman: {}, indexes: {} },
     loadedSheets: {},
     editing: false,
     readOnly: false,
@@ -76,7 +97,11 @@
   }
 
   function clearDraft() {
-    state.draft = { actuals: {}, forecasts: {}, lansman: {} };
+    state.draft = { actuals: {}, forecasts: {}, lansman: {}, indexes: {} };
+  }
+
+  function draftIndexKey(bayi, ref) {
+    return String(bayi || '') + '|' + String(ref || '');
   }
 
   var SESSION_KEY = 'arconForecastJob';
@@ -172,21 +197,42 @@
 
   function goToHub(opts) {
     opts = opts || {};
+    if (isAppShell && typeof window.__erpShowView === 'function') {
+      if (opts.brand) {
+        // hubState brand sync via event
+        try {
+          window.dispatchEvent(new CustomEvent('erp-brand', { detail: { brand: opts.brand, year: opts.year } }));
+        } catch (_e) { /* ignore */ }
+      }
+      window.__erpShowView(opts.view || 'uretim');
+      return;
+    }
     var q = [];
     if (opts.year) q.push('year=' + encodeURIComponent(opts.year));
     if (opts.brand) q.push('brand=' + encodeURIComponent(opts.brand));
+    if (opts.view) q.push('view=' + encodeURIComponent(opts.view));
     window.location.href = '/' + (q.length ? ('?' + q.join('&')) : '');
   }
 
   function goToSonuc(jobId, extra) {
     if (!jobId) return;
     extra = extra || {};
-    var q = ['job=' + encodeURIComponent(jobId)];
+    if (isAppShell) {
+      if (typeof window.__erpShowView === 'function') window.__erpShowView('forecast');
+      loadJobIntoViewer(jobId, {
+        brand: extra.brand,
+        year: extra.year,
+        viewMonth: extra.month != null ? Number(extra.month) : null,
+        readOnly: !!extra.readOnly
+      });
+      return;
+    }
+    var q = ['job=' + encodeURIComponent(jobId), 'view=forecast'];
     if (extra.month) q.push('month=' + encodeURIComponent(extra.month));
     if (extra.brand) q.push('brand=' + encodeURIComponent(extra.brand));
     if (extra.year) q.push('year=' + encodeURIComponent(extra.year));
     if (extra.readOnly) q.push('ro=1');
-    window.location.href = '/sonuc.html?' + q.join('&');
+    window.location.href = '/?' + q.join('&');
   }
 
   function showLastSessionLink() {
@@ -229,9 +275,17 @@
           readOnly: opts.readOnly != null ? opts.readOnly : res.body.readOnly,
           viewMonth: opts.viewMonth != null ? opts.viewMonth : res.body.month
         });
+        var navFc = document.getElementById('nav-forecast');
+        if (navFc) navFc.disabled = false;
+        if (typeof window.__erpShowView === 'function') window.__erpShowView('forecast');
         if (statusEl) {
-          statusEl.textContent = '';
-          statusEl.classList.add('hidden');
+          if (state.readOnly) {
+            statusEl.classList.remove('hidden');
+            statusEl.textContent = 'Salt okunur görünüm — düzenleme için canlı çalışmayı açın.';
+          } else {
+            statusEl.textContent = '';
+            statusEl.classList.add('hidden');
+          }
         }
       })
       .catch(function (err) {
@@ -242,18 +296,22 @@
       });
   }
 
-  // ---- Hub: dönem + marka + aylar ----
+  // ---- ERP kabuk: üst marka + sol modül/sheet ----
   function initHub() {
     var yearEl = document.getElementById('hub-year');
     var brandTabs = document.getElementById('brand-tabs');
-    var monthGrid = document.getElementById('month-grid');
     var hubEmpty = document.getElementById('hub-empty');
-    var hubMonths = document.getElementById('hub-months');
-    var hubMeta = document.getElementById('hub-meta');
+    var viewUretim = document.getElementById('view-uretim');
+    var viewForecast = document.getElementById('view-forecast');
+    var navUretim = document.getElementById('nav-uretim');
+    var navForecast = document.getElementById('nav-forecast');
+    var erpSheets = document.getElementById('erp-sheets');
+    var erpSheetsLabel = document.getElementById('erp-sheets-label');
     var hubStatus = document.getElementById('hub-status');
-    var hubTitle = document.getElementById('hub-title');
     var emptyCta = document.getElementById('hub-empty-cta');
-    if (!yearEl || !brandTabs || !monthGrid) return;
+    var formBrand = document.getElementById('form-brand');
+    var donemSelectEl = document.getElementById('donem-select');
+    if (!yearEl || !brandTabs) return;
 
     var q = queryParams();
     var pref = readHubPref() || {};
@@ -261,23 +319,56 @@
       year: Number(q.get('year') || pref.year || (new Date().getFullYear() + 1)),
       brand: String(q.get('brand') || pref.brand || 'SISLEY').toUpperCase(),
       brands: [],
-      years: []
+      years: [],
+      currentWs: null,
+      view: q.get('view') || 'auto'
     };
 
     function setStatus(msg) {
       if (hubStatus) hubStatus.textContent = msg || '';
     }
 
-    function monthStatus(ws, month) {
-      if (!ws) return 'empty';
-      var entry = ws.months && ws.months[String(month)];
-      if (entry && entry.snapshotJobId) return 'done';
-      var open = ws.openMonth != null ? Number(ws.openMonth) : 0;
-      if (!open && ws.liveJobId && month === 1) return 'open';
-      if (open && month === open + 1) return 'open';
-      if (open && month <= open) return 'done';
-      if (!open && ws.baselineJobId) return 'pending';
-      return 'pending';
+    function syncFormBrand() {
+      if (formBrand) formBrand.value = hubState.brand;
+      if (donemSelectEl) {
+        var donem = (hubState.year - 1) + '/' + hubState.year;
+        ensureDonemOption(donem);
+        donemSelectEl.value = donem;
+        if (typeof updateFileYearLabels === 'function') updateFileYearLabels();
+      }
+    }
+
+    function showView(view) {
+      hubState.view = view;
+      if (hubEmpty) hubEmpty.classList.add('hidden');
+      if (viewUretim) viewUretim.classList.toggle('hidden', view !== 'uretim');
+      if (viewForecast) viewForecast.classList.toggle('hidden', view !== 'forecast');
+      if (navUretim) navUretim.classList.toggle('active', view === 'uretim');
+      if (navForecast) navForecast.classList.toggle('active', view === 'forecast');
+      var qs = '/?year=' + hubState.year + '&brand=' + encodeURIComponent(hubState.brand) + '&view=' + encodeURIComponent(view);
+      if (view === 'forecast' && state.jobId) qs += '&job=' + encodeURIComponent(state.jobId);
+      history.replaceState(null, '', qs);
+    }
+    window.__erpShowView = showView;
+
+    function openWorkspace() {
+      var ws = hubState.currentWs;
+      if (!ws) {
+        showView('uretim');
+        syncFormBrand();
+        return;
+      }
+      var yearlyId = ws.liveJobId || ws.baselineJobId;
+      if (!yearlyId) {
+        showView('uretim');
+        syncFormBrand();
+        return;
+      }
+      goToSonuc(yearlyId, {
+        brand: ws.brand,
+        year: ws.forecastYear,
+        readOnly: !ws.liveJobId
+      });
     }
 
     function renderBrands() {
@@ -291,84 +382,47 @@
         btn.addEventListener('click', function () {
           hubState.brand = btn.getAttribute('data-brand');
           saveHubPref({ year: hubState.year, brand: hubState.brand });
+          syncFormBrand();
           renderAll();
         });
       });
     }
 
-    function renderMonths(ws) {
-      if (hubTitle) hubTitle.textContent = 'Forecast Çalışması';
+    function renderWorkspace(ws) {
+      hubState.currentWs = ws || null;
+      var canOpen = !!(ws && (ws.liveJobId || ws.baselineJobId));
+      if (navForecast) navForecast.disabled = !canOpen;
+
       if (!ws) {
-        hubMonths.classList.add('hidden');
-        hubEmpty.classList.remove('hidden');
-        if (emptyCta) {
-          emptyCta.href = '/uretim.html?brand=' + encodeURIComponent(hubState.brand)
-            + '&donem=' + encodeURIComponent((hubState.year - 1) + '/' + hubState.year);
+        if (erpSheets) erpSheets.innerHTML = '';
+        if (erpSheetsLabel) erpSheetsLabel.classList.add('hidden');
+        if (hubState.view === 'forecast' || hubState.view === 'auto') {
+          if (hubEmpty) hubEmpty.classList.remove('hidden');
+          if (viewUretim) viewUretim.classList.add('hidden');
+          if (viewForecast) viewForecast.classList.add('hidden');
+          if (navUretim) navUretim.classList.remove('active');
+          if (navForecast) navForecast.classList.remove('active');
+        } else {
+          showView('uretim');
+          syncFormBrand();
         }
         return;
       }
-      hubEmpty.classList.add('hidden');
-      hubMonths.classList.remove('hidden');
-      if (hubMeta) {
-        hubMeta.innerHTML = '';
-        hubMeta.classList.add('hidden');
+
+      if (hubEmpty) hubEmpty.classList.add('hidden');
+      if (hubState.view === 'uretim') {
+        showView('uretim');
+        syncFormBrand();
+      } else if (hubState.view === 'forecast' || hubState.view === 'auto') {
+        openWorkspace();
       }
-      var fy = Number(ws.forecastYear) || hubState.year;
-      monthGrid.innerHTML = AYLAR.map(function (name, i) {
-        var m = i + 1;
-        var st = monthStatus(ws, m);
-        var sub = (m < 10 ? '0' : '') + m + '.' + fy;
-        return '<button type="button" class="month-card status-' + st + '" data-month="' + m + '">'
-          + '<span class="month-name">' + esc(name) + '</span>'
-          + '<span class="month-sub">' + esc(sub) + '</span>'
-          + '</button>';
-      }).join('');
-
-      // yıllık baz kartı
-      monthGrid.insertAdjacentHTML('afterbegin',
-        '<button type="button" class="month-card status-baseline" data-month="0">'
-        + '<span class="month-name">Yıllık forecast</span></button>');
-
-      Array.prototype.forEach.call(monthGrid.querySelectorAll('.month-card'), function (btn) {
-        btn.addEventListener('click', function () {
-          openMonth(ws, Number(btn.getAttribute('data-month')));
-        });
-      });
-    }
-
-    function openMonth(ws, month) {
-      if (month === 0) {
-        if (!ws.baselineJobId && !ws.liveJobId) return;
-        goToSonuc(ws.baselineJobId || ws.liveJobId, {
-          brand: ws.brand,
-          year: ws.forecastYear,
-          readOnly: true
-        });
-        return;
-      }
-      setStatus('Ay açılıyor…');
-      fetch('/api/workspaces/' + encodeURIComponent(ws.brand) + '/' + ws.forecastYear + '/month/' + month)
-        .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
-        .then(function (res) {
-          if (!res.ok || !res.body.ok) throw new Error(res.body.error || 'Ay açılamadı');
-          goToSonuc(res.body.jobId, {
-            month: month,
-            brand: ws.brand,
-            year: ws.forecastYear,
-            readOnly: !!res.body.readOnly
-          });
-        })
-        .catch(function (err) {
-          setStatus(err.message || String(err));
-        });
     }
 
     function renderAll() {
       var current = hubState.brands.find(function (b) { return b.brand === hubState.brand; });
       renderBrands();
-      renderMonths(current && current.workspace);
+      renderWorkspace(current && current.workspace);
       saveHubPref({ year: hubState.year, brand: hubState.brand });
-      history.replaceState(null, '', '/?year=' + hubState.year + '&brand=' + encodeURIComponent(hubState.brand));
     }
 
     function load() {
@@ -379,10 +433,8 @@
           if (!body.ok) throw new Error(body.error || 'Yükleme hatası');
           hubState.brands = body.brands || [];
           hubState.years = body.years || [hubState.year];
-          // yıl select
           var years = hubState.years.slice();
           if (years.indexOf(hubState.year) < 0) years.unshift(hubState.year);
-          // 2026..2032 yedek
           for (var y = 2026; y <= 2032; y++) {
             if (years.indexOf(y) < 0) years.push(y);
           }
@@ -395,6 +447,18 @@
             hubState.brand = (hubState.brands[0] && hubState.brands[0].brand) || 'SISLEY';
           }
           setStatus('');
+          syncFormBrand();
+
+          var qJob = jobFromQuery();
+          if (qJob && (hubState.view === 'forecast' || hubState.view === 'auto' || q.get('view') === 'forecast')) {
+            hubState.view = 'forecast';
+            showView('forecast');
+            loadJobIntoViewer(qJob, { readOnly: q.get('ro') === '1' });
+            renderBrands();
+            hubState.currentWs = (hubState.brands.find(function (b) { return b.brand === hubState.brand; }) || {}).workspace || null;
+            if (navForecast) navForecast.disabled = false;
+            return;
+          }
           renderAll();
         })
         .catch(function (err) {
@@ -402,13 +466,68 @@
         });
     }
 
+    if (navUretim) {
+      navUretim.addEventListener('click', function () {
+        showView('uretim');
+        syncFormBrand();
+        if (hubEmpty) hubEmpty.classList.add('hidden');
+      });
+    }
+    if (navForecast) {
+      navForecast.addEventListener('click', function () {
+        openWorkspace();
+      });
+    }
+    if (emptyCta) {
+      emptyCta.addEventListener('click', function () {
+        showView('uretim');
+        syncFormBrand();
+        if (hubEmpty) hubEmpty.classList.add('hidden');
+      });
+    }
+    if (erpSheets) {
+      erpSheets.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-tab]');
+        if (!b) return;
+        if (state.editing) flushDomEditsToDraft();
+        state.tab = b.getAttribute('data-tab');
+        renderTabs();
+        render();
+      });
+    }
+
     yearEl.addEventListener('change', function () {
       hubState.year = Number(yearEl.value);
       saveHubPref({ year: hubState.year, brand: hubState.brand });
+      hubState.view = 'auto';
       load();
     });
 
+    window.addEventListener('erp-brand', function (ev) {
+      var d = (ev && ev.detail) || {};
+      if (d.brand) hubState.brand = String(d.brand).toUpperCase();
+      if (d.year) hubState.year = Number(d.year);
+      syncFormBrand();
+    });
+
     load();
+  }
+
+  function renderErpSheets() {
+    var erpSheets = document.getElementById('erp-sheets');
+    var erpSheetsLabel = document.getElementById('erp-sheets-label');
+    if (!erpSheets) return;
+    var list = tabList();
+    if (!list.length || !state.data) {
+      erpSheets.innerHTML = '';
+      if (erpSheetsLabel) erpSheetsLabel.classList.add('hidden');
+      return;
+    }
+    if (erpSheetsLabel) erpSheetsLabel.classList.remove('hidden');
+    erpSheets.innerHTML = list.map(function (t) {
+      return '<button type="button" class="erp-nav-btn erp-sheet-btn' +
+        (t === state.tab ? ' active' : '') + '" data-tab="' + esc(t) + '">' + esc(t) + '</button>';
+    }).join('');
   }
 
 
@@ -499,6 +618,10 @@
         };
       } else if (kind === 'lansman') {
         state.draft.lansman[ref] = { ref: ref, tarih: inp.value };
+      } else if (kind === 'index') {
+        state.draft.indexes[draftIndexKey(bayi, ref)] = {
+          bayi: bayi, ref: ref, value: inp.value
+        };
       }
     });
   }
@@ -513,6 +636,9 @@
     } else if (kind === 'lansman') {
       var l = state.draft.lansman[ref];
       if (l) return l.tarih;
+    } else if (kind === 'index') {
+      var ix = state.draft.indexes[draftIndexKey(bayi, ref)];
+      if (ix) return ix.value;
     }
     return fallback;
   }
@@ -705,8 +831,12 @@
             ? Number(String(payload.summary.donem).split('/')[1])
             : null);
         saveHubPref({ brand: brand, year: year });
-        statusEl.textContent = 'Hazır — çalışma hub’ına geçiliyor…';
-        goToHub({ brand: brand, year: year });
+        statusEl.textContent = 'Hazır — forecast açılıyor…';
+        if (payload.jobId) {
+          goToSonuc(payload.jobId, { brand: brand, year: year, readOnly: false });
+        } else {
+          goToHub({ brand: brand, year: year, view: 'forecast' });
+        }
       } catch (err) {
         statusEl.textContent = err.message || String(err);
       } finally {
@@ -731,14 +861,21 @@
     var qYear = q.get('year') ? Number(q.get('year')) : null;
     var saved = readSession();
 
-    // Marka+yıl varsa workspace’ten doğru job’u çöz (eski tek-bayili URL’leri düzelt)
-    if (qBrand && qYear && !qMonth && !qRo) {
+    // Marka+yıl (ay yok): canlı job’u tercih et — Forecast Index düzenlenebilsin
+    if (qBrand && qYear && !qMonth) {
       fetch('/api/workspaces/' + encodeURIComponent(qBrand) + '/' + qYear)
         .then(function (r) { return r.json(); })
         .then(function (body) {
           var ws = body && body.workspace;
-          var prefer = (ws && (ws.liveJobId || ws.baselineJobId)) || qJob || (saved && saved.jobId) || '';
-          loadJobIntoViewer(prefer, { viewMonth: qMonth, readOnly: qRo || undefined });
+          var live = ws && ws.liveJobId;
+          var prefer = live || (ws && ws.baselineJobId) || qJob || (saved && saved.jobId) || '';
+          var ro = live ? false : (qRo || undefined);
+          if (live && prefer === live && (qRo || (qJob && qJob !== live))) {
+            // Eski salt-okunur / baseline URL → canlıya yönlendir
+            goToSonuc(live, { brand: qBrand, year: qYear, readOnly: false });
+            return;
+          }
+          loadJobIntoViewer(prefer, { viewMonth: qMonth, readOnly: ro });
         })
         .catch(function () {
           loadJobIntoViewer(qJob || (saved && saved.jobId) || '', {
@@ -863,6 +1000,7 @@
     var actuals = [];
     var forecasts = [];
     var lansman = [];
+    var indexes = [];
     Object.keys(state.draft.actuals).forEach(function (k) {
       var d = state.draft.actuals[k];
       var val = d.value === '' ? null : Number(d.value);
@@ -882,7 +1020,286 @@
     Object.keys(state.draft.lansman).forEach(function (k) {
       lansman.push(state.draft.lansman[k]);
     });
-    return { actuals: actuals, forecasts: forecasts, lansman: lansman };
+    Object.keys(state.draft.indexes).forEach(function (k) {
+      var d = state.draft.indexes[k];
+      indexes.push({
+        bayi: d.bayi,
+        ref: d.ref,
+        index: d.value === '' ? null : Number(d.value)
+      });
+    });
+    return { actuals: actuals, forecasts: forecasts, lansman: lansman, indexes: indexes };
+  }
+
+  /** Excel blok Index: IFERROR(Forecast/Actual*100,"-") */
+  function periodIndexTxt(forecast, actual) {
+    var f = Number(forecast) || 0;
+    var a = Number(actual) || 0;
+    if (!f) return '-';
+    if (!a) return '';
+    return nf(Math.round((f / a) * 100));
+  }
+
+  /**
+   * Excel video gibi: Forecast Index (P) yazılınca
+   * SO/SI UNIT + SO/SI T/O tüm aylar: Forecast = ROUND(Actual×P/100)
+   * Blok Index sütunu = Forecast/Actual×100
+   */
+  function recalcBayiRowLocal(row, indexVal) {
+    if (!row) return;
+    var ytdEnd = Number((state.summary && state.summary.ytdEndMonth) || 12);
+    var durum = String(row.durum || '').trim().toLocaleUpperCase('tr-TR');
+    var isAktif = durum === 'AKTİF' || durum === 'AKTIF';
+    var isL = durum === 'L' || durum === 'LANSMAN' || !!row.lansman;
+    if (indexVal == null || indexVal === '') {
+      row.indexOverride = null;
+      return;
+    }
+    var idx = Number(indexVal);
+    if (!Number.isFinite(idx)) return;
+    row.indexOverride = idx;
+    row.index = idx;
+    if (!row.months) row.months = {};
+    if (!row.ytd) row.ytd = {};
+
+    // T/O birim fiyatı: herhangi bir aydan öğren (index değişince ölçek)
+    var soPrice = 0;
+    var siPrice = 0;
+    for (var pm = 1; pm <= 12; pm++) {
+      var pmon = row.months[pm];
+      if (!pmon) continue;
+      if (!soPrice && pmon.soF && pmon.soFc) soPrice = Number(pmon.soFc) / Number(pmon.soF);
+      if (!siPrice && pmon.siF && pmon.siFc) siPrice = Number(pmon.siFc) / Number(pmon.siF);
+    }
+    if (!siPrice) siPrice = soPrice;
+
+    var soFYtd = 0;
+    var siFYtd = 0;
+    var soFcYtd = 0;
+    var siFcYtd = 0;
+    for (var m = 1; m <= 12; m++) {
+      var mon = row.months[m] || (row.months[m] = {});
+      var soA = Number(mon.soA) || 0;
+      var soF = isAktif ? Math.round((soA * idx) / 100) : 0;
+      var siF = isL ? 0 : soF;
+      mon.soF = soF;
+      mon.siF = siF;
+      mon.soFc = Math.round(soF * soPrice * 100) / 100;
+      mon.siFc = Math.round(siF * siPrice * 100) / 100;
+      if (m <= ytdEnd) {
+        soFYtd += soF;
+        siFYtd += siF;
+        soFcYtd += mon.soFc;
+        siFcYtd += mon.siFc;
+      }
+    }
+    row.ytd.soF = soFYtd;
+    row.ytd.siF = siFYtd;
+    row.ytd.soFc = Math.round(soFcYtd * 100) / 100;
+    row.ytd.siFc = Math.round(siFcYtd * 100) / 100;
+  }
+
+  function findBayiRowLocal(bayi, ref) {
+    var rows = (state.data && state.data.bayiForecasts && state.data.bayiForecasts[bayi]) || [];
+    var key = String(ref || '').trim();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i].ref || '').trim() === key) return rows[i];
+    }
+    return null;
+  }
+
+  function moneyLocal(x) {
+    var n = Number(x);
+    if (!n) return '';
+    return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  /**
+   * Excel video: P=300 yazılınca SO UNIT / SO T/O / SI UNIT / SI T/O
+   * tüm YTD+12 ay Forecast hücreleri + blok Index (Fc/Act×100) güncellenir.
+   */
+  function patchBayiRowForecastDom(bayi, ref, indexVal) {
+    if (!gridEl) return;
+    var inp = null;
+    var inputs = gridEl.querySelectorAll('input.cell-edit[data-kind="index"]');
+    for (var ii = 0; ii < inputs.length; ii++) {
+      if (inputs[ii].getAttribute('data-ref') === String(ref) &&
+          inputs[ii].getAttribute('data-bayi') === String(bayi)) {
+        inp = inputs[ii];
+        break;
+      }
+    }
+    var tr = inp && inp.closest('tr');
+    if (!tr) return;
+    var row = findBayiRowLocal(bayi, ref);
+    if (!row) return;
+    var hasIdx = indexVal != null && indexVal !== '' && Number.isFinite(Number(indexVal));
+    var tdIdx = inp.parentNode;
+    if (tdIdx) tdIdx.classList.toggle('bayi-idx-empty', !hasIdx);
+
+    var metaCols = 12; // DURUM … Forecast Index
+    var sectionFields = [
+      { f: 'soF', a: 'soA', money: false },
+      { f: 'soFc', a: 'soAc', money: true },
+      { f: 'siF', a: 'siA', money: false },
+      { f: 'siFc', a: 'siAc', money: true }
+    ];
+    var tds = tr.children;
+    if (tds.length < metaCols + sectionFields.length * 13 * 5) return;
+
+    for (var s = 0; s < sectionFields.length; s++) {
+      var sec = sectionFields[s];
+      for (var p = 0; p < 13; p++) {
+        var base = metaCols + s * 13 * 5 + p * 5;
+        var src = p === 0 ? (row.ytd || {}) : ((row.months && row.months[p]) || {});
+        var fVal = Number(src[sec.f]) || 0;
+        var aVal = Number(src[sec.a]) || 0;
+        // [1] Forecast 2027
+        if (tds[base + 1]) {
+          tds[base + 1].textContent = fVal ? (sec.money ? moneyLocal(fVal) : nf(fVal)) : '';
+        }
+        // [2] Index = Forecast/Actual×100 (Excel blok index; P değil)
+        if (tds[base + 2]) {
+          tds[base + 2].textContent = periodIndexTxt(fVal, aVal);
+        }
+      }
+    }
+  }
+
+  function applyIndexLocalAndRefresh(bayi, ref, rawValue, keepFocus) {
+    var row = findBayiRowLocal(bayi, ref);
+    if (!row) return;
+    state.draft.indexes[draftIndexKey(bayi, ref)] = {
+      bayi: bayi, ref: ref, value: rawValue == null ? '' : String(rawValue)
+    };
+    if (rawValue === '' || rawValue == null) {
+      row.indexOverride = null;
+    } else {
+      recalcBayiRowLocal(row, rawValue);
+    }
+    // Tam tablo redraw yok → sayfa başına zıplamaz
+    patchBayiRowForecastDom(bayi, ref, rawValue);
+    if (keepFocus) {
+      state._indexFocus = {
+        bayi: bayi,
+        ref: ref,
+        value: rawValue == null ? '' : String(rawValue)
+      };
+    }
+  }
+
+  var indexApplyBusy = false;
+  var indexPersistTimer = null;
+  var indexPersistQueued = null; // busy iken son değer kaybolmasın (50→250 yarışı)
+
+  function persistIndexToServer(bayi, ref, rawValue) {
+    if (!state.jobId || state.readOnly) return Promise.resolve();
+    if (!bayi || !ref) return Promise.resolve();
+    var indexVal = rawValue === '' || rawValue == null ? null : Number(rawValue);
+    if (indexVal != null && !Number.isFinite(indexVal)) return Promise.resolve();
+
+    // Önceki istek bitmeden yeni rakam gelirse kuyruğa al (yazarken 50 kalıp 250’nin düşmesi)
+    if (indexApplyBusy) {
+      indexPersistQueued = { bayi: bayi, ref: ref, rawValue: rawValue };
+      return Promise.resolve();
+    }
+
+    indexApplyBusy = true;
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = bayi === 'TOTAL'
+        ? 'Forecast Index tüm bayilere kaydediliyor…'
+        : 'Forecast Index kaydediliyor…';
+    }
+    return fetch('/api/jobs/' + encodeURIComponent(state.jobId) + '/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ indexes: [{ bayi: bayi, ref: ref, index: indexVal }] })
+    })
+      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Index kaydı başarısız');
+        if (res.body.summary) state.summary = res.body.summary;
+        if (res.body.downloadUrl && downloadEl) {
+          downloadEl.href = res.body.downloadUrl;
+        }
+        if (res.body.data && res.body.data.ozet) {
+          state.data = state.data || {};
+          state.data.ozet = res.body.data.ozet;
+        }
+        delete state.draft.indexes[draftIndexKey(bayi, ref)];
+        // TOTAL index → tüm bayi sheet cache’lerini de düş
+        state.loadedSheets[bayi] = false;
+        if (state.data && state.data.bayiForecasts) {
+          if (bayi === 'TOTAL') {
+            Object.keys(state.data.bayiForecasts).forEach(function (k) {
+              delete state.data.bayiForecasts[k];
+              state.loadedSheets[k] = false;
+            });
+          } else {
+            delete state.data.bayiForecasts[bayi];
+            delete state.data.bayiForecasts.TOTAL;
+            state.loadedSheets.TOTAL = false;
+          }
+        }
+        var wrap = gridEl && gridEl.querySelector('.bayi-sheet-wrap');
+        var sl = wrap ? wrap.scrollLeft : 0;
+        var st = wrap ? wrap.scrollTop : 0;
+        var wy = window.scrollY || 0;
+        return ensureSheetData(bayi).then(function () {
+          var row = findBayiRowLocal(bayi, ref);
+          // Sunucu cevabına güven + gönderdiğimiz index ile yeniden hesapla (DOM/input senkron)
+          if (row && indexVal != null) {
+            recalcBayiRowLocal(row, indexVal);
+            row.indexOverride = indexVal;
+          }
+          patchBayiRowForecastDom(bayi, ref, indexVal);
+          var inpEl = null;
+          var inps = gridEl.querySelectorAll('input.cell-edit[data-kind="index"]');
+          for (var i = 0; i < inps.length; i++) {
+            if (inps[i].getAttribute('data-ref') === String(ref) &&
+                inps[i].getAttribute('data-bayi') === String(bayi)) {
+              inpEl = inps[i];
+              break;
+            }
+          }
+          if (inpEl) inpEl.value = indexVal == null ? '' : String(indexVal);
+          if (wrap) {
+            wrap.scrollLeft = sl;
+            wrap.scrollTop = st;
+          }
+          window.scrollTo(0, wy);
+          if (statusEl) {
+            statusEl.textContent = bayi === 'TOTAL'
+              ? 'Kayıt OK · TOTAL Index tüm bayilere uygulandı'
+              : 'Kayıt OK · Forecast = ROUND(Actual×Index/100) · yan Index = Forecast/Actual×100';
+          }
+        });
+      })
+      .catch(function (err) {
+        if (statusEl) {
+          statusEl.classList.remove('hidden');
+          statusEl.textContent = err.message || String(err);
+        }
+      })
+      .then(function () {
+        indexApplyBusy = false;
+        if (indexPersistQueued) {
+          var q = indexPersistQueued;
+          indexPersistQueued = null;
+          return persistIndexToServer(q.bayi, q.ref, q.rawValue);
+        }
+        return null;
+      });
+  }
+
+  function scheduleIndexPersist(bayi, ref, rawValue) {
+    if (indexPersistTimer) clearTimeout(indexPersistTimer);
+    // Yazarken ara değerleri (2, 25, 250) sunucuya yollama — sadece son stabil değer
+    indexPersistTimer = setTimeout(function () {
+      indexPersistTimer = null;
+      persistIndexToServer(bayi, ref, rawValue);
+    }, 700);
   }
 
   // ---- controls ----
@@ -977,13 +1394,15 @@
     return ['ÖZET', 'TOTAL'].concat(ordered, ['LANSMAN', 'SRP,WHS', 'SİPARİŞ']);
   }
   function renderTabs() {
-    if (!tabsEl) return;
-    tabsEl.className = 'tabs tabs-sheet';
-    tabsEl.innerHTML = tabList().map(function (t) {
-      return '<button class="tab tab-sheet' + (t === state.tab ? ' active' : '') +
-        '" data-tab="' + esc(t) + '">' + esc(t) +
-        '<span class="tab-caret" aria-hidden="true"></span></button>';
-    }).join('');
+    if (tabsEl && !tabsEl.hasAttribute('hidden')) {
+      tabsEl.className = 'tabs tabs-sheet';
+      tabsEl.innerHTML = tabList().map(function (t) {
+        return '<button class="tab tab-sheet' + (t === state.tab ? ' active' : '') +
+          '" data-tab="' + esc(t) + '">' + esc(t) +
+          '<span class="tab-caret" aria-hidden="true"></span></button>';
+      }).join('');
+    }
+    if (typeof renderErpSheets === 'function') renderErpSheets();
   }
   if (tabsEl) {
     tabsEl.addEventListener('click', function (e) {
@@ -998,12 +1417,41 @@
 
   if (gridEl) {
     gridEl.addEventListener('change', function (e) {
+      if (!(e.target && e.target.classList && e.target.classList.contains('cell-edit'))) return;
+      if (e.target.getAttribute('data-kind') === 'index') {
+        var bayiC = e.target.getAttribute('data-bayi');
+        var refC = e.target.getAttribute('data-ref');
+        var valC = e.target.value;
+        applyIndexLocalAndRefresh(bayiC, refC, valC, false);
+        if (indexPersistTimer) {
+          clearTimeout(indexPersistTimer);
+          indexPersistTimer = null;
+        }
+        persistIndexToServer(bayiC, refC, valC);
+        return;
+      }
       if (!state.editing) return;
-      if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
+      flushDomEditsToDraft();
     });
     gridEl.addEventListener('input', function (e) {
-      if (!state.editing) return;
-      if (e.target && e.target.classList && e.target.classList.contains('cell-edit')) flushDomEditsToDraft();
+      if (!(e.target && e.target.classList && e.target.classList.contains('cell-edit'))) return;
+      if (e.target.getAttribute('data-kind') === 'index') {
+        var bayiI = e.target.getAttribute('data-bayi');
+        var refI = e.target.getAttribute('data-ref');
+        var valI = e.target.value;
+        // Excel gibi anında sağdaki Forecast hücrelerini güncelle
+        applyIndexLocalAndRefresh(bayiI, refI, valI, true);
+        scheduleIndexPersist(bayiI, refI, valI);
+        return;
+      }
+      if (state.editing) flushDomEditsToDraft();
+    });
+    gridEl.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      if (!(e.target && e.target.classList && e.target.classList.contains('cell-edit'))) return;
+      if (e.target.getAttribute('data-kind') !== 'index') return;
+      e.preventDefault();
+      e.target.blur();
     });
   }
 
@@ -1105,49 +1553,134 @@
       ' value="' + (opts.value != null && opts.value !== '' ? opts.value : '') + '" /></td>';
   }
 
-  // ---- bayi / TOTAL sheet (Excel şablon UI) ----
+  // ---- bayi / TOTAL: SO UNIT → SO T/O → SI UNIT → SI T/O (şablon sırası) ----
   function renderBayi(bayi) {
     var rows = (state.data.bayiForecasts[bayi] || []);
-    var metric = state.metric || 'soF';
-    var actualKey = metric.indexOf('si') === 0 ? 'siA' : 'soA';
-    var forecastKey = metric.indexOf('si') === 0 ? 'siF' : 'soF';
     var fy = (state.summary && state.summary.donem)
       ? Number(String(state.summary.donem).split('/')[1])
       : 2027;
     var by = fy - 1;
+    var prior = by - 1;
     var asOf = asOfMonth();
+    var ytdEnd = Number((state.summary && state.summary.ytdEndMonth) || 12);
+    var ytdRange = 'Oca–' + AYLAR[Math.max(0, ytdEnd - 1)].slice(0, 3) + ' ' + by + ' vs ' + prior;
     var shown = 0;
     var body = '';
     var lastLine = null;
-    var stripe = 0;
+    var metaCols = 12;
+    var block = 5; // Act26 | Fc27 | Idx | Act27 | Idx
+    var sectionCols = 13 * block; // YTD + 12 ay
+    var sections = [
+      { label: 'SELL OUT UNIT', a: 'soA', f: 'soF', af: 'soAf', cls: 'bayi-sec-so-unit', cell: '', money: false },
+      { label: 'SELL OUT T/O', a: 'soAc', f: 'soFc', af: null, cls: 'bayi-sec-so-to', cell: 'bayi-to', money: true },
+      { label: 'SELL IN UNIT', a: 'siA', f: 'siF', af: 'siAf', cls: 'bayi-sec-si-unit', cell: 'bayi-si', money: false },
+      { label: 'SELL IN T/O', a: 'siAc', f: 'siFc', af: null, cls: 'bayi-sec-si-to', cell: 'bayi-si-to', money: true }
+    ];
+    var totalCols = metaCols + sectionCols * sections.length;
+
+    function money(x) {
+      var n = Number(x);
+      if (!n) return '';
+      return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function idxFyCell(forecast, actualFy) {
+      if (!forecast) return '-';
+      if (!actualFy) return '';
+      return nf(Math.round((Number(actualFy) || 0) / forecast * 100));
+    }
+    function fiveBlock(vals, cellClass, asMoney) {
+      var cls = cellClass ? (' ' + cellClass) : '';
+      var fmt = asMoney ? money : nf;
+      var a = vals.a || 0;
+      var f = vals.f || 0;
+      var af = vals.af || 0;
+      // Excel: blok Index = Forecast/Actual×100 (Forecast Index P sütunu ayrı)
+      return '<td class="num bayi-a' + cls + '">' + (a ? fmt(a) : '') + '</td>' +
+        '<td class="num bayi-f' + cls + '">' + (f ? fmt(f) : '') + '</td>' +
+        '<td class="num bayi-i' + cls + '">' + esc(periodIndexTxt(f, a)) + '</td>' +
+        '<td class="num bayi-af' + cls + '">' + (af ? fmt(af) : '') + '</td>' +
+        '<td class="num bayi-i' + cls + '">' + esc(idxFyCell(f, af)) + '</td>';
+    }
+    function sectionCells(r, ytd, fcIdx, sec) {
+      var html = fiveBlock({
+        a: ytd[sec.a],
+        f: ytd[sec.f],
+        af: sec.af ? ytd[sec.af] : 0,
+        grey: r.grey
+      }, sec.cell, sec.money);
+      for (var mi = 1; mi <= 12; mi++) {
+        var mon = r.months[mi] || {};
+        html += fiveBlock({
+          a: mon[sec.a],
+          f: mon[sec.f],
+          af: sec.af ? mon[sec.af] : 0,
+          grey: r.grey
+        }, sec.cell, sec.money);
+      }
+      return html;
+    }
+    function periodHeads(extraClass) {
+      var html = '<th class="bayi-mh ' + (extraClass || '') + '" colspan="5">YTD</th>';
+      AYLAR.forEach(function (a) {
+        html += '<th class="bayi-mh ' + (extraClass || '') + '" colspan="5">' + esc(a) + '</th>';
+      });
+      return html;
+    }
+    function periodSubs(asMoney) {
+      var unit = asMoney ? ' ₺' : '';
+      var one =
+        '<th class="bayi-sub">Actual' + unit + '<br>' + by + '</th>' +
+        '<th class="bayi-sub bayi-sub-fc">Forecast' + unit + '<br>' + fy + '</th>' +
+        '<th class="bayi-sub bayi-sub-fc">Index</th>' +
+        '<th class="bayi-sub">Actual' + unit + '<br>' + fy + '</th>' +
+        '<th class="bayi-sub">Index</th>';
+      var html = '';
+      for (var i = 0; i < 13; i++) html += one;
+      return html;
+    }
 
     rows.forEach(function (r) {
       if (!matchFilter(r)) return;
       if (r.grey && !state.showGrey) return;
-      var sum = 0;
-      for (var m = 1; m <= 12; m++) sum += (r.months[m] || {})[forecastKey] || 0;
-      if (state.onlyNonzero && sum === 0 && !r.grey) return;
+      // Excel birebir: sıfır forecast’li AKTİF/L satırları da listelenir (onlyNonzero uygulanmaz)
 
+      // Excel: DELİST bloğunda turuncu COMM LINE satırı yok — sadece AKTİF/L grupları
       var line = String(r.commLine || r.hier || 'DİĞER').trim() || 'DİĞER';
-      if (line !== lastLine) {
+      if (!r.grey && line !== lastLine) {
         lastLine = line;
-        body += '<tr class="bayi-group"><td colspan="14">' + esc(line) + '</td></tr>';
-        stripe = 0;
+        body += '<tr class="bayi-group"><td colspan="' + totalCols + '">' + esc(line) + '</td></tr>';
       }
 
       shown++;
-      var rowCls = 'bayi-row' + (r.grey ? ' grey-sku' : '');
-      stripe += 1;
+      var rowCls = 'bayi-row' + (r.grey ? ' grey-sku' : '') + (r.lansman && !r.grey ? ' bayi-lansman' : '');
+      var ytd = r.ytd || {};
+      var draftIx = draftValue('index', bayi, r.ref, null, 'index', null);
+      var fcIdx = draftIx != null && draftIx !== ''
+        ? Number(draftIx)
+        : (r.indexOverride != null && r.indexOverride !== '' ? r.indexOverride : null);
+      if (fcIdx != null && !Number.isFinite(fcIdx)) fcIdx = null;
+      // Sağdaki Index kolonları: override varsa o, yoksa boş (şablon: mağaza doldurur)
+      var dataCells = '';
+      sections.forEach(function (sec) {
+        dataCells += sectionCells(r, ytd, fcIdx, sec);
+      });
 
-      var monthCells = '';
-      for (var mi = 1; mi <= 12; mi++) {
-        var mon = r.months[mi] || {};
-        var a = mon[actualKey] || 0;
-        var f = mon[forecastKey] || 0;
-        monthCells +=
-          '<td class="num bayi-a">' + (a ? nf(a) : '') + '</td>' +
-          '<td class="num bayi-f">' + (f ? nf(f) : '') + '</td>' +
-          '<td class="num bayi-i">' + (r.index ? nf(r.index) : '') + '</td>';
+      var canEditIndex = !state.readOnly && !r.grey;
+      var idxDisplay = draftIx != null ? draftIx : (fcIdx != null ? fcIdx : '');
+      var idxCell;
+      if (canEditIndex) {
+        idxCell = cellInput({
+          kind: 'index',
+          field: 'index',
+          bayi: bayi,
+          ref: r.ref,
+          value: idxDisplay,
+          extraClass: 'bayi-idx-fc' + (fcIdx != null ? '' : ' bayi-idx-empty')
+        });
+      } else {
+        idxCell = '<td class="num idx bayi-idx-fc' + (fcIdx != null ? '' : ' bayi-idx-empty') + '">' +
+          (fcIdx != null ? nf(fcIdx) : '') +
+        '</td>';
       }
 
       body += '<tr class="' + rowCls + '">' +
@@ -1161,23 +1694,19 @@
         '<td class="ref">' + esc(r.ref) + '</td>' +
         '<td class="bayi-meta">' + esc(r.bayiDurum || '') + '</td>' +
         '<td class="abc abc-' + esc(r.abc || '-') + '">' + esc(r.abc || '-') + '</td>' +
-        '<td class="num idx">' + nf(r.index) + '</td>' +
-        monthCells +
+        '<td class="num idx bayi-idx-ytd" title="' + esc(ytdRange) + '">' + nf(r.indexYtd != null ? r.indexYtd : r.index) + '</td>' +
+        idxCell +
+        dataCells +
         '</tr>';
     });
 
-    var monthHeads = '';
-    AYLAR.forEach(function (a) {
-      monthHeads +=
-        '<th class="bayi-mh" colspan="3">' + esc(a) + '</th>';
-    });
-    var monthSub = '';
-    AYLAR.forEach(function () {
-      monthSub +=
-        '<th class="bayi-sub">Act ' + by + '</th>' +
-        '<th class="bayi-sub">Fc ' + fy + '</th>' +
-        '<th class="bayi-sub">Idx</th>';
-    });
+    var secHeads = sections.map(function (sec) {
+      return '<th class="bayi-sec ' + sec.cls + '" colspan="' + sectionCols + '">' + esc(sec.label) + '</th>';
+    }).join('');
+    var monthHeadRow = sections.map(function (sec, i) {
+      return periodHeads(i % 2 ? 'bayi-mh-alt' : '');
+    }).join('');
+    var monthSubRow = sections.map(function (sec) { return periodSubs(!!sec.money); }).join('');
 
     var header =
       '<div class="bayi-chrome">' +
@@ -1189,7 +1718,7 @@
           '</div>' +
         '</div>' +
         '<div class="bayi-chrome-right">' +
-          '<div class="bayi-badge">' + esc(String(by)) + ' v ' + esc(String(by - 1)) + ' Adet</div>' +
+          '<div class="bayi-badge">' + esc(ytdRange) + ' Adet</div>' +
           '<div class="bayi-ay">' +
             '<span>Ay Seçimi</span>' +
             '<strong>' + esc(String(asOf)) + '</strong>' +
@@ -1202,53 +1731,181 @@
       '<table class="bayi-sheet">' +
       '<thead>' +
       '<tr>' +
-        '<th rowspan="2">DURUM</th>' +
-        '<th rowspan="2">LANSMAN TARİHİ</th>' +
-        '<th rowspan="2">AKS</th>' +
-        '<th rowspan="2">COMM LINE</th>' +
-        '<th rowspan="2" class="urun">ÜRÜN</th>' +
-        '<th rowspan="2">K/E/U</th>' +
-        '<th rowspan="2">BARKOD-1</th>' +
-        '<th rowspan="2">REFERANS-1</th>' +
-        '<th rowspan="2">BAYİ DURUM</th>' +
-        '<th rowspan="2">ABC</th>' +
-        '<th rowspan="2">Index</th>' +
-        monthHeads +
+        '<th rowspan="3">DURUM</th>' +
+        '<th rowspan="3">LANSMAN TARİHİ</th>' +
+        '<th rowspan="3">AKS</th>' +
+        '<th rowspan="3">COMM LINE</th>' +
+        '<th rowspan="3" class="urun">ÜRÜN</th>' +
+        '<th rowspan="3">K/E/U</th>' +
+        '<th rowspan="3">BARKOD-1</th>' +
+        '<th rowspan="3">REFERANS-1</th>' +
+        '<th rowspan="3">BAYİ DURUM</th>' +
+        '<th rowspan="3">ABC</th>' +
+        '<th rowspan="3" class="bayi-idx-ytd-h">' + esc(ytdRange) + '<br>Adet</th>' +
+        '<th rowspan="3" class="bayi-idx-fc-h" title="Excel: ROUND(Actual × Index / 100)">Forecast<br>Index</th>' +
+        secHeads +
       '</tr>' +
-      '<tr>' + monthSub + '</tr>' +
+      '<tr>' + monthHeadRow + '</tr>' +
+      '<tr>' + monthSubRow + '</tr>' +
       '</thead>' +
       '<tbody>' + body + '</tbody>' +
       '</table></div>';
 
     gridEl.innerHTML = header + table;
+    if (state._indexFocus && state._indexFocus.bayi === bayi) {
+      var focus = state._indexFocus;
+      var focusInp = gridEl.querySelector(
+        'input.cell-edit[data-kind="index"][data-ref="' + focus.ref.replace(/"/g, '\\"') + '"]'
+      );
+      if (focusInp) {
+        focusInp.focus();
+        var len = String(focusInp.value || '').length;
+        try { focusInp.setSelectionRange(len, len); } catch (_e) { /* ignore */ }
+      }
+      state._indexFocus = null;
+    }
+    if (rowCountEl) {
+      rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) +
+        ' ürün · SO UNIT + SO T/O + SI UNIT + SI T/O' +
+        (!state.readOnly
+          ? (bayi === 'TOTAL'
+            ? ' · TOTAL Forecast Index → tüm bayilere uygulanır'
+            : ' · Formül: Forecast = ROUND(Actual × Index / 100) — örn. 15×220/100 = 33')
+          : '');
+    }
   }
 
-  // ---- SRP,WHS ----
+  // ---- SRP,WHS (Excel şablon görünümü) ----
   function renderPricing() {
     var rows = state.data.pricing || [];
+    var fy = (state.summary && state.summary.donem)
+      ? Number(String(state.summary.donem).split('/')[1])
+      : 2027;
+    var yy = String(fy).slice(-2);
+    var SRP_AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    var zam1 = Number((rows[0] && rows[0].zam1Month) || (state.summary && state.summary.zam1Month) || 2);
+    var zam2 = Number((rows[0] && rows[0].zam2Month) || (state.summary && state.summary.zam2Month) || 7);
+    var zam1Factor = Number((rows[0] && rows[0].zam1Factor) || (state.summary && state.summary.zam1Factor) || 1.03);
+    var zam2Factor = Number((rows[0] && rows[0].zam2Factor) || (state.summary && state.summary.zam2Factor) || 1.03);
     var shown = 0;
     var body = '';
+    var lastLine = null;
+    var metaCols = 8;
+    var priceCols = 1 + 12 + 1 + 12 + 3; // PSF2026+12 | WHS2026+12 | TSF/AX/AY
+    var totalCols = metaCols + priceCols;
+
+    function money(x) {
+      var n = Number(x);
+      if (!n) return '';
+      return n.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    function monthCls(m) {
+      return (m === zam1 || m === zam2) ? ' srp-zam' : '';
+    }
+    function zamFactorLabel(factor) {
+      var f = Number(factor);
+      if (!Number.isFinite(f) || f <= 0) return '';
+      var pct = Math.round((f - 1) * 1000) / 10;
+      var pctTxt = (pct % 1 === 0 ? String(pct) : String(pct).replace('.', ','));
+      return '%' + pctTxt;
+    }
+    function monthHeadLabel(a, m) {
+      var label = a + '-' + yy;
+      if (m === zam1) {
+        return label + '<br><span class="srp-zam-rate">' + esc(zamFactorLabel(zam1Factor)) + '</span>';
+      }
+      if (m === zam2) {
+        return label + '<br><span class="srp-zam-rate">' + esc(zamFactorLabel(zam2Factor)) + '</span>';
+      }
+      return label;
+    }
+
     rows.forEach(function (r) {
       if (!matchFilter(r)) return;
       if (r.grey && !state.showGrey) return;
+      // Excel: DELİST bloğunda turuncu COMM LINE satırı yok
+      var line = String(r.commLine || 'DİĞER').trim() || 'DİĞER';
+      if (!r.grey && line !== lastLine) {
+        lastLine = line;
+        body += '<tr class="srp-group"><td colspan="' + totalCols + '">' + esc(line) + '</td></tr>';
+      }
       shown++;
+      var isLansman = !!(r.lansman || String(r.durum || '').trim().toLocaleUpperCase('tr-TR') === 'L');
+      var rowCls = 'srp-row' + (r.grey ? ' grey-sku' : '') + (isLansman && !r.grey ? ' srp-lansman' : '');
       var psfCells = '';
       var whsCells = '';
       for (var m = 1; m <= 12; m++) {
         var pv = (r.psf && r.psf[m]) || 0;
         var wv = (r.whs && r.whs[m]) || 0;
-        psfCells += '<td class="num' + (pv ? '' : ' zero') + '">' + (pv ? nf(pv) : '') + '</td>';
-        whsCells += '<td class="num' + (wv ? '' : ' zero') + '">' + (wv ? nf(wv) : '') + '</td>';
+        psfCells += '<td class="num srp-psf' + monthCls(m) + '">' + (pv ? money(pv) : '') + '</td>';
+        whsCells += '<td class="num srp-whs' + monthCls(m) + '">' + (wv ? money(wv) : '') + '</td>';
       }
-      body += '<tr class="' + (r.grey ? 'grey-sku' : '') + ' grp"><td class="ref" rowspan="2">' + esc(r.ref) + '</td>' +
-        '<td class="urun" rowspan="2" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
-        '<td>PSF</td><td class="num">' + nf(r.psf2026) + '</td>' + psfCells + '</tr>' +
-        '<tr class="' + (r.grey ? 'grey-sku' : '') + '"><td>WHS</td><td class="num">' + nf(r.whs2026) + '</td>' + whsCells + '</tr>';
+      body += '<tr class="' + rowCls + '">' +
+        '<td class="srp-durum">' + esc(r.durum || (r.grey ? 'DELİST' : 'AKTİF')) + '</td>' +
+        '<td class="srp-meta">' + esc(r.lansmanTarihi || '') + '</td>' +
+        '<td class="srp-meta">' + esc(r.aks || '') + '</td>' +
+        '<td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
+        '<td class="srp-meta">' + esc(r.cinsiyet || '') + '</td>' +
+        '<td class="srp-meta">' + esc(r.barkod1 || '') + '</td>' +
+        '<td class="ref">' + esc(r.ref) + '</td>' +
+        '<td class="abc abc-' + esc(r.abc || '-') + '">' + esc(r.abc || '-') + '</td>' +
+        '<td class="num srp-base">' + money(r.psf2026) + '</td>' +
+        psfCells +
+        '<td class="num srp-base srp-whs">' + money(r.whs2026) + '</td>' +
+        whsCells +
+        '<td class="num srp-tsf">' + money(r.tsf) + '</td>' +
+        '<td class="num srp-tsf">' + money(r.psfKdvSiz) + '</td>' +
+        '<td class="num srp-tsf">' + money(r.psfKdvDahil) + '</td>' +
+        '</tr>';
     });
-    var monthTh = AYLAR.map(function (a) { return '<th class="num">' + a.slice(0, 3) + '</th>'; }).join('');
-    var head = '<tr><th class="ref">Referans</th><th class="urun">Ürün</th><th>Tür</th><th class="num">2026</th>' + monthTh + '</tr>';
-    gridEl.innerHTML = '<table class="grid-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
-    if (rowCountEl) rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) + ' ürün · PSF / WHS';
+
+    var psfMonthTh = SRP_AY.map(function (a, i) {
+      return '<th class="srp-m' + monthCls(i + 1) + '">' + monthHeadLabel(a, i + 1) + '</th>';
+    }).join('');
+    var whsMonthTh = SRP_AY.map(function (a, i) {
+      return '<th class="srp-m srp-whs-h' + monthCls(i + 1) + '">' + monthHeadLabel(a, i + 1) + '</th>';
+    }).join('');
+
+    var chrome =
+      '<div class="srp-chrome">' +
+        '<div class="srp-chrome-left">' +
+          '<div class="bayi-logo">ARCON <span class="bayi-star" aria-hidden="true">★</span></div>' +
+        '</div>' +
+        '<div class="srp-note">*Bu sayfada yapılan değişiklikler diğer sayfalara otomatik aktarılır.</div>' +
+      '</div>';
+
+    var table =
+      '<div class="srp-sheet-wrap">' +
+      '<table class="srp-sheet">' +
+      '<thead>' +
+      '<tr>' +
+        '<th rowspan="2">DURUM</th>' +
+        '<th rowspan="2">LANSMAN TARİHİ</th>' +
+        '<th rowspan="2">AKS</th>' +
+        '<th rowspan="2" class="urun">ÜRÜN</th>' +
+        '<th rowspan="2">K/E/U</th>' +
+        '<th rowspan="2">BARKOD-1</th>' +
+        '<th rowspan="2">REFERANS-1</th>' +
+        '<th rowspan="2">ABC</th>' +
+        '<th class="srp-sec srp-sec-psf" colspan="13">PSF</th>' +
+        '<th class="srp-sec srp-sec-whs" colspan="13">WHS</th>' +
+        '<th class="srp-sec srp-sec-tsf" colspan="3">TSF / PSF</th>' +
+      '</tr>' +
+      '<tr>' +
+        '<th class="srp-base-h">2026 PSF</th>' + psfMonthTh +
+        '<th class="srp-base-h srp-whs-h">2026 WHS</th>' + whsMonthTh +
+        '<th>TSF</th><th>PSF (kdv siz)</th><th>PSF</th>' +
+      '</tr>' +
+      '</thead>' +
+      '<tbody>' + body + '</tbody>' +
+      '</table></div>';
+
+    gridEl.innerHTML = chrome + table;
+    if (rowCountEl) {
+      rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) +
+        ' ürün · SRP,WHS · zam: ' + SRP_AY[zam1 - 1] + ' ' + zamFactorLabel(zam1Factor) +
+        ', ' + SRP_AY[zam2 - 1] + ' ' + zamFactorLabel(zam2Factor);
+    }
   }
 
   // ---- ÖZET (şablon birebir: T/O + UNIT) ----
@@ -1266,7 +1923,7 @@
       return '<th class="ozet-m">' + esc(a) + '</th>';
     }).join('') + '<th class="ozet-m">TOPLAM</th>';
 
-    function buildBlock(kindLabel, src) {
+    function buildBlock(kindLabel, src, asMoney) {
       var body = '';
       var band = 0;
       keys.forEach(function (bayi) {
@@ -1279,22 +1936,28 @@
           var sum = 0;
           var cells = '';
           for (var m = 1; m <= 12; m++) {
-            var v = Math.round(Number(series[m]) || 0);
+            var v = Number(series[m]) || 0;
             sum += v;
-            cells += '<td class="ozet-num">' + (v ? nf(v) : '–') + '</td>';
+            var shown = asMoney
+              ? (v ? v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–')
+              : (Math.round(v) ? nf(Math.round(v)) : '–');
+            cells += '<td class="ozet-num">' + shown + '</td>';
           }
+          var totShown = asMoney
+            ? (sum ? sum.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–')
+            : (Math.round(sum) ? nf(Math.round(sum)) : '–');
           body += '<tr class="' + bandCls + (i === 0 ? ' ozet-grp' : '') + '">' +
             (i === 0
               ? '<td class="ozet-bayi" rowspan="3">' + esc(bayi) + '</td>'
               : '') +
             '<td class="ozet-tur">' + lp[1] + '</td>' +
             cells +
-            '<td class="ozet-num ozet-tot">' + (sum ? nf(sum) : '–') + '</td></tr>';
+            '<td class="ozet-num ozet-tot">' + totShown + '</td></tr>';
         });
       });
       return '<table class="ozet-sheet">' +
         '<thead><tr>' +
-        '<th class="ozet-kind">' + esc(kindLabel) + '</th>' +
+        '<th class="ozet-kind">' + esc(kindLabel) + (asMoney ? ' ₺' : '') + '</th>' +
         '<th class="ozet-tur-h"></th>' +
         monthTh +
         '</tr></thead><tbody>' + body + '</tbody></table>';
@@ -1302,45 +1965,168 @@
 
     gridEl.innerHTML =
       '<div class="ozet-wrap">' +
-      buildBlock('T/O', oz.to || {}) +
-      buildBlock('UNIT', oz.unit || {}) +
+      buildBlock('T/O', oz.to || {}, true) +
+      buildBlock('UNIT', oz.unit || {}, false) +
       '</div>';
   }
 
-  // ---- LANSMAN ----
+  // ---- LANSMAN (Excel: meta + Lansman Adet/%80 + TOTAL/bayi SI UNIT+T/O aylık) ----
   function renderLansman() {
     var rows = state.data.lansman || [];
     var bayiler = state.data.bayiler || [];
+    var fy = (state.summary && state.summary.donem)
+      ? Number(String(state.summary.donem).split('/')[1])
+      : 2027;
+    var AY_KISA = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
     var body = '';
     var shown = 0;
+    var lastLine = null;
+    var metaCols = 11;
+    var planCols = 2; // Lansman Adet + %80
+    var monthCols = 12;
+    var blocks = [{ key: 'TOTAL', label: 'TOTAL', unit: true, to: true }];
+    bayiler.forEach(function (b) {
+      blocks.push({ key: b, label: b, unit: true, to: true });
+    });
+    var dataCols = planCols + blocks.length * monthCols * 2;
+    var totalCols = metaCols + dataCols;
+    var nL = 0;
+    var nAktif = 0;
+    var nGrey = 0;
+
+    function money(x) {
+      var n = Number(x);
+      if (!n) return '';
+      return n.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    function monthCells(map, asMoney) {
+      var html = '';
+      for (var m = 1; m <= 12; m++) {
+        var v = (map && map[m]) || 0;
+        html += '<td class="num' + (asMoney ? ' lansman-to' : '') + '">' +
+          (v ? (asMoney ? money(v) : nf(v)) : '-') + '</td>';
+      }
+      return html;
+    }
+    function monthHeads() {
+      return AY_KISA.map(function (a) {
+        return '<th class="lansman-mh">' + a + '</th>';
+      }).join('');
+    }
+
     rows.forEach(function (r) {
       if (!matchFilter(r)) return;
+      if (r.grey && !state.showGrey) return;
+      // Excel: turuncu ayırıcı satır (COMM LINE değişince); DELİST bloğunda yok
+      var line = String(r.commLine || r.hier || 'DİĞER').trim() || 'DİĞER';
+      if (!r.grey && line !== lastLine) {
+        lastLine = line;
+        body += '<tr class="lansman-group"><td colspan="' + totalCols + '"></td></tr>';
+      }
       shown++;
+      if (r.grey) nGrey++;
+      else if (r.lansman) nL++;
+      else nAktif++;
+
+      var tarihVal = r.tarih || (r.ay ? AYLAR[r.ay - 1] : '');
       var tarihCell;
-      if (state.editing) {
+      if (state.editing && r.lansman && !r.grey) {
         tarihCell = cellInput({
           kind: 'lansman',
           field: 'tarih',
           ref: r.ref,
-          value: draftValue('lansman', null, r.ref, null, 'tarih', r.tarih || ''),
+          value: draftValue('lansman', null, r.ref, null, 'tarih', tarihVal),
           extraClass: ''
         }).replace('type="number" min="0" step="1"', 'type="text" placeholder="YYYY-MM-DD"');
       } else {
-        tarihCell = '<td class="num">' + esc(r.tarih || (r.ay ? AYLAR[r.ay - 1] : '-')) + '</td>';
+        tarihCell = '<td class="lansman-meta">' + esc(tarihVal || '') + '</td>';
       }
-      body += '<tr><td class="ref">' + esc(r.ref) + '</td><td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
+
+      var durum = r.durum || (r.grey ? 'DELİST' : (r.lansman ? 'L' : 'AKTİF'));
+      var rowCls = 'lansman-row' +
+        (r.grey ? ' grey-sku' : '') +
+        (r.lansman && !r.grey ? ' lansman-l' : '');
+      var pct80 = r.dagitilan || (r.adet ? Math.round(r.adet * (r.ratio != null ? r.ratio : 0.8)) : 0);
+
+      var dataHtml =
+        '<td class="num lansman-adet">' + (r.adet ? nf(r.adet) : '') + '</td>' +
+        '<td class="num lansman-pct">' + (pct80 ? nf(pct80) : '') + '</td>' +
+        monthCells(r.totalUnit, false) +
+        monthCells(r.totalTo, true);
+
+      bayiler.forEach(function (b) {
+        dataHtml += monthCells((r.byBayiMonth || {})[b], false);
+        dataHtml += monthCells((r.byBayiMonthTo || {})[b], true);
+      });
+
+      body += '<tr class="' + rowCls + '">' +
+        '<td class="lansman-durum">' + esc(durum) + '</td>' +
         tarihCell +
-        '<td class="num">' + (r.ay ? AYLAR[r.ay - 1] : '-') + '</td>' +
-        '<td class="num">' + nf(r.adet) + '</td>' +
-        '<td class="num tot">' + nf(r.dagitilan) + '</td>' +
-        '<td class="num zero">' + nf(r.depo) + '</td>' +
-        bayiler.map(function (b) { var v = (r.byBayi || {})[b] || 0; return '<td class="num' + (v ? '' : ' zero') + '">' + (v ? nf(v) : '') + '</td>'; }).join('') + '</tr>';
+        '<td class="lansman-meta">' + esc(r.aks || '') + '</td>' +
+        '<td class="lansman-meta lansman-comm">' + esc(r.commLine || '') + '</td>' +
+        '<td class="lansman-meta">' + esc(r.hier || '') + '</td>' +
+        '<td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
+        '<td class="lansman-meta">' + esc(r.cinsiyet || '') + '</td>' +
+        '<td class="lansman-meta">' + esc(r.barkod1 || '') + '</td>' +
+        '<td class="ref">' + esc(r.ref) + '</td>' +
+        '<td class="lansman-meta">' + esc(r.barkod2 || '') + '</td>' +
+        '<td class="lansman-meta">' + esc(r.referans2 || '') + '</td>' +
+        dataHtml +
+        '</tr>';
     });
-    var head = '<tr><th class="ref">Referans</th><th class="urun">Ürün</th><th class="num' + (state.editing ? ' edit-col' : '') + '">Tarih</th><th class="num">Lansman ayı</th><th class="num">İlk giriş</th><th class="num">Dağıtılan %80</th><th class="num">Depo %20</th>' +
-      bayiler.map(function (b) { return '<th class="num">' + esc(b) + '</th>'; }).join('') + '</tr>';
-    gridEl.innerHTML = '<table class="grid-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
-    if (rowCountEl) rowCountEl.textContent = nf(shown) + ' lansman ürünü · ilk ay %80 dağıtım, %20 depo' +
-      (state.editing ? ' · tarih düzenlenebilir' : '');
+
+    var secHeads = '';
+    var monthHeadRow = '';
+    blocks.forEach(function (blk, i) {
+      var cls = i === 0 ? 'lansman-sec-total' : (i % 2 ? 'lansman-sec-a' : 'lansman-sec-b');
+      secHeads +=
+        '<th class="lansman-sec ' + cls + '" colspan="' + monthCols + '">SELL IN UNIT @ ' + fy + '</th>' +
+        '<th class="lansman-sec lansman-sec-to" colspan="' + monthCols + '">SELL IN T/O @ ' + fy + '</th>';
+      monthHeadRow += monthHeads() + monthHeads();
+    });
+    var bayiNameRow = blocks.map(function (blk) {
+      return '<th class="lansman-bayi-h" colspan="' + (monthCols * 2) + '">' + esc(blk.label) + '</th>';
+    }).join('');
+
+    var chrome =
+      '<div class="lansman-chrome">' +
+        '<div class="bayi-logo">ARCON <span class="bayi-star" aria-hidden="true">★</span></div>' +
+        '<div class="lansman-hint">lansmanlarda SI çalışırken bu sheet’te; SO ise bayi sheet’lerinde çalışılacak</div>' +
+      '</div>';
+
+    var table =
+      '<div class="lansman-sheet-wrap">' +
+      '<table class="lansman-sheet">' +
+      '<thead>' +
+      '<tr>' +
+        '<th rowspan="3">DURUM</th>' +
+        '<th rowspan="3"' + (state.editing ? ' class="edit-col"' : '') + '>LANSMAN TARİHİ</th>' +
+        '<th rowspan="3">AKS</th>' +
+        '<th rowspan="3">COMM LINE</th>' +
+        '<th rowspan="3">PRODUCT HIERARCHY</th>' +
+        '<th rowspan="3" class="urun">ÜRÜN</th>' +
+        '<th rowspan="3">K/E/U</th>' +
+        '<th rowspan="3">BARKOD-1</th>' +
+        '<th rowspan="3">REFERANS-1</th>' +
+        '<th rowspan="3">BARKOD-2</th>' +
+        '<th rowspan="3">REFERANS-2</th>' +
+        '<th rowspan="3" class="lansman-adet-h">Lansman Adet</th>' +
+        '<th rowspan="3" class="lansman-pct-h">%80</th>' +
+        bayiNameRow +
+      '</tr>' +
+      '<tr>' + secHeads + '</tr>' +
+      '<tr>' + monthHeadRow + '</tr>' +
+      '</thead>' +
+      '<tbody>' + body + '</tbody>' +
+      '</table></div>';
+
+    gridEl.innerHTML = chrome + table;
+    if (rowCountEl) {
+      rowCountEl.textContent = nf(shown) + ' ürün · AKTİF ' + nf(nAktif) +
+        ' · L ' + nf(nL) + ' (yeşil) · DELİST ' + nf(nGrey) +
+        ' · SI UNIT + T/O aylık' +
+        (state.editing ? ' · L tarihi düzenlenebilir' : '');
+    }
   }
 
   // ---- SİPARİŞ ----
@@ -1390,4 +2176,5 @@
     gridEl.innerHTML = '<table class="grid-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
     if (rowCountEl) rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) + ' satır · sipariş özeti';
   }
+
 })();

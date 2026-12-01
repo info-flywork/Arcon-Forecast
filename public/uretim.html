@@ -2,104 +2,16 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Yeni dönem — ARCON Forecast</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <meta http-equiv="refresh" content="0;url=/?view=uretim" />
+  <title>Yönlendiriliyor…</title>
+  <script>
+    (function () {
+      var q = location.search || '';
+      var dest = '/?view=uretim';
+      if (q && q.length > 1) dest += '&' + q.slice(1);
+      location.replace(dest);
+    })();
+  </script>
 </head>
-<body>
-  <div class="page">
-    <header class="hero">
-      <p class="brand">ARCON</p>
-      <h1>Yeni dönem hesapla</h1>
-      <p class="lead">Yıllık forecast üretim ekranı. Bir kez çalıştırdıktan sonra aylık çalışma hub’ına dönersiniz.</p>
-      <p class="nav-back"><a href="/">← Çalışma hub’ı</a></p>
-    </header>
-
-    <main>
-      <form id="forecast-form" class="panel">
-        <section>
-          <div class="section-head">
-            <h2>Ayarlar</h2>
-            <div class="donem-wrap">
-              <label class="donem-label">Dönem
-                <select name="donem" id="donem-select" title="Baz yıl / Forecast yılı">
-                  <option value="2026/2027" selected>2026/2027</option>
-                </select>
-              </label>
-              <button type="button" class="donem-next" id="donem-next" title="Sonraki dönemi aç">Yeni dönem</button>
-            </div>
-          </div>
-          <div class="grid settings">
-            <label>Marka
-              <select name="brand">
-                <option value="LA PRAIRIE">La Prairie</option>
-                <option value="SISLEY" selected>Sisley</option>
-                <option value="GIVENCHY">Givenchy</option>
-                <option value="DOLCE&GABBANA">Dolce&amp;Gabbana</option>
-                <option value="HERMES">Hermès</option>
-                <option value="CAROLINA HERRERA">Carolina Herrera</option>
-                <option value="RABANNE">Rabanne</option>
-                <option value="SENSAI">Sensai</option>
-                <option value="JEAN PAUL GAULTIER">Jean Paul Gaultier</option>
-              </select>
-            </label>
-            <div class="field multi-dd" id="bayi-multi">
-              <span class="field-label">Bayi</span>
-              <button type="button" class="multi-trigger" id="bayi-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="bayi-summary">5 bayi seçili</span>
-              </button>
-              <div class="multi-panel" id="bayi-panel" hidden role="listbox" aria-multiselectable="true">
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="BEYMEN" checked /> Beymen</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="SEPHORA" checked /> Sephora</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="SEVİL" checked /> Sevil</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="BOYNER" /> Boyner</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="COMMUNITE" checked /> Communite</label>
-                <label class="multi-opt"><input type="checkbox" name="bayi" value="DİĞER" checked /> Diğer bayiler</label>
-              </div>
-            </div>
-            <div class="field multi-dd" id="zam1-multi">
-              <span class="field-label">1. Zam ayı</span>
-              <button type="button" class="multi-trigger" id="zam1-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="zam1-summary">Şubat</span>
-              </button>
-              <div class="multi-panel" id="zam1-panel" hidden role="listbox"></div>
-            </div>
-            <label>1. Zam oranı <input name="zam1Factor" type="number" step="0.01" value="1.03" /></label>
-            <div class="field multi-dd" id="zam2-multi">
-              <span class="field-label">2. Zam ayı</span>
-              <button type="button" class="multi-trigger" id="zam2-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span id="zam2-summary">Temmuz</span>
-              </button>
-              <div class="multi-panel" id="zam2-panel" hidden role="listbox"></div>
-            </div>
-            <label>2. Zam oranı <input name="zam2Factor" type="number" step="0.01" value="1.03" /></label>
-          </div>
-        </section>
-
-        <section>
-          <div class="grid files">
-            <label>Marka dosyası/katalogu <input type="file" name="catalog" accept=".csv,.xlsx" /></label>
-            <label>INDEX DATA (SO) <input type="file" name="indexData" accept=".csv,.xlsx" /></label>
-            <label>INDEX DATA SI <input type="file" name="indexDataSi" accept=".csv,.xlsx" /></label>
-            <label id="label-so">SO 2026 <input type="file" name="so2026" accept=".csv,.xlsx" /></label>
-            <label id="label-si">SI 2026 <input type="file" name="si2026" accept=".csv,.xlsx" /></label>
-            <label>Bayi Noktaları <input type="file" name="noktalar" accept=".csv,.xlsx" /></label>
-            <label>Lansman planı <input type="file" name="lansman" accept=".csv,.xlsx" /></label>
-            <label>Depo stok <input type="file" name="stok" accept=".csv,.xlsx" /></label>
-          </div>
-        </section>
-
-        <div class="actions">
-          <button type="submit" id="btn-generate">Excel üret</button>
-          <span id="status" class="status" aria-live="polite"></span>
-        </div>
-      </form>
-
-      <p id="last-session" class="last-session hidden">
-        <a id="open-last-session" href="/">Son çalışmaya dön →</a>
-      </p>
-    </main>
-  </div>
-  <script src="/app.js"></script>
-</body>
+<body><p>ERP sayfasına yönlendiriliyor… <a href="/?view=uretim">Devam</a></p></body>
 </html>

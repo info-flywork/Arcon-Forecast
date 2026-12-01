@@ -3,15 +3,26 @@
 const { BAYILER, DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { lansmanSplit, lansmanTo, TEMPLATE_CONSTANTS } = require('./formulas');
 
+const TR_AY = {
+  OCAK: 1, ŞUBAT: 2, SUBAT: 2, MART: 3, NİSAN: 4, NISAN: 4,
+  MAYIS: 5, HAZİRAN: 6, HAZIRAN: 6, TEMMUZ: 7, AĞUSTOS: 8, AGUSTOS: 8,
+  EYLÜL: 9, EYLUL: 9, EKİM: 10, EKIM: 10, KASIM: 11, ARALIK: 12
+};
+
 function parseMonthFromDate(val) {
   if (!val) return null;
   if (val instanceof Date) return val.getMonth() + 1;
-  const s = String(val);
+  const s = String(val).trim();
   const m = s.match(/(\d{4})-(\d{2})-(\d{2})/) || s.match(/(\d{2})[./](\d{2})[./](\d{4})/);
   if (m) {
     if (m[1].length === 4) return Number(m[2]);
-    return Number(m[2]); // DD.MM.YYYY -> month group 2 if pattern wrong
+    return Number(m[2]); // DD.MM.YYYY
   }
+  // "Mayıs 27" / "Şubat '27" / "Mayıs"
+  const named = s.toLocaleUpperCase('tr-TR').match(
+    /^(OCAK|ŞUBAT|SUBAT|MART|NİSAN|NISAN|MAYIS|HAZİRAN|HAZIRAN|TEMMUZ|AĞUSTOS|AGUSTOS|EYLÜL|EYLUL|EKİM|EKIM|KASIM|ARALIK)/
+  );
+  if (named) return TR_AY[named[1]] || null;
   // Excel serial-ish
   const n = Number(s);
   if (Number.isFinite(n) && n > 40000) {

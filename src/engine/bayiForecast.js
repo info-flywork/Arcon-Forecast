@@ -109,6 +109,7 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         product,
         index,
         indexYtd: idxInfo.index,
+        indexOverride: product.indexOverride != null ? product.indexOverride : null,
         months,
         ytd: {
           soActual: soYtd26,

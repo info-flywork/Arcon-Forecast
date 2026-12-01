@@ -15,15 +15,29 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
         byKey.set(key, {
           product: row.product,
           months: {},
-          index: row.index
+          index: row.index,
+          indexYtd: row.indexYtd != null ? row.indexYtd : row.index,
+          indexOverride: row.indexOverride != null ? row.indexOverride : null,
+          ytd: {
+            soActual: 0,
+            soForecast: 0,
+            soActualCiro: 0,
+            soForecastCiro: 0,
+            siActual: 0,
+            siForecast: 0,
+            siActualCiro: 0,
+            siForecastCiro: 0
+          }
         });
         for (let m = 1; m <= 12; m++) {
           byKey.get(key).months[m] = {
             soActual: 0,
             soForecast: 0,
+            soActualFy: 0,
             soForecastCiro: 0,
             siActual: 0,
             siForecast: 0,
+            siActualFy: 0,
             siForecastCiro: 0,
             lansmanUnit: 0,
             lansmanCiro: 0
@@ -31,14 +45,35 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
         }
       }
       const agg = byKey.get(key);
+      // TOTAL Forecast Index: bayiler aynı override’ı paylaşırsa göster
+      if (row.indexOverride != null && row.indexOverride !== '') {
+        if (agg.indexOverride == null) agg.indexOverride = row.indexOverride;
+        else if (Number(agg.indexOverride) !== Number(row.indexOverride)) {
+          // farklı bayilerde farklı index → TOTAL’da ortak yok; son yazılanı tut
+          agg.indexOverride = row.indexOverride;
+        }
+      }
+      if (row.index != null) agg.index = row.index;
       for (let m = 1; m <= 12; m++) {
-        const src = row.months[m];
-        agg.months[m].soActual += src.soActual;
-        agg.months[m].soForecast += src.soForecast;
-        agg.months[m].soForecastCiro += src.soForecastCiro;
-        agg.months[m].siActual += src.siActual;
-        agg.months[m].siForecast += src.siForecast;
-        agg.months[m].siForecastCiro += src.siForecastCiro;
+        const src = row.months[m] || {};
+        agg.months[m].soActual += src.soActual || 0;
+        agg.months[m].soForecast += src.soForecast || 0;
+        agg.months[m].soActualFy += src.soActualFy || 0;
+        agg.months[m].soForecastCiro += src.soForecastCiro || 0;
+        agg.months[m].siActual += src.siActual || 0;
+        agg.months[m].siForecast += src.siForecast || 0;
+        agg.months[m].siActualFy += src.siActualFy || 0;
+        agg.months[m].siForecastCiro += src.siForecastCiro || 0;
+      }
+      if (row.ytd) {
+        agg.ytd.soActual += row.ytd.soActual || 0;
+        agg.ytd.soForecast += row.ytd.soForecast || 0;
+        agg.ytd.soActualCiro += row.ytd.soActualCiro || 0;
+        agg.ytd.soForecastCiro += row.ytd.soForecastCiro || 0;
+        agg.ytd.siActual += row.ytd.siActual || 0;
+        agg.ytd.siForecast += row.ytd.siForecast || 0;
+        agg.ytd.siActualCiro += row.ytd.siActualCiro || 0;
+        agg.ytd.siForecastCiro += row.ytd.siForecastCiro || 0;
       }
     }
   }

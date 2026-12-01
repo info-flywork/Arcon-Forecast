@@ -4,6 +4,14 @@ const { buildLansmanPlan } = require('./lansman');
 const { buildSiparis } = require('./siparis');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { keyMatch } = require('./indexCalc');
+const {
+  soUnitForecast,
+  siUnitForecast,
+  soToForecast,
+  siToForecast,
+  indexRatio,
+  TEMPLATE_CONSTANTS
+} = require('./formulas');
 
 function round(x) {
   const n = Number(x);
@@ -60,14 +68,67 @@ function rebuildDerived(result, inputs) {
 }
 
 /**
+ * Forecast Index değişince satırın SO/SI unit + T/O forecast’lerini yeniden hesaplar.
+ */
+function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}) {
+  const product = row.product || {};
+  const key = productKey(product);
+  const soToDiscount =
+    cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount;
+  const siToDiscount =
+    cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
+  const soToSiFactor =
+    cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor;
+  const ytdEnd = Number(cfg.ytdEndMonth != null ? cfg.ytdEndMonth : 10);
+
+  row.index = index;
+  for (let m = 1; m <= 12; m++) {
+    if (!row.months[m]) continue;
+    const mon = row.months[m];
+    const soAct = mon.soActual || 0;
+    const soFc = soUnitForecast(product.durum, soAct, index);
+    const siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
+    const { psf, whs } = priceFor(pricesByRef, key, m, product);
+    mon.soForecast = soFc;
+    mon.siForecast = siFc;
+    mon.soForecastCiro = soToForecast(soFc, psf, soToDiscount);
+    mon.siForecastCiro = siToForecast(siFc, whs, siToDiscount);
+    mon.soIndex = indexRatio(soFc, soAct);
+    mon.soIndexFy = indexRatio(0, soFc);
+    mon.siIndex = indexRatio(siFc, mon.siActual || 0);
+    mon.siIndexFy = indexRatio(0, siFc);
+  }
+
+  if (!row.ytd) row.ytd = {};
+  let soYtd27 = 0;
+  let siYtd27 = 0;
+  let soYtdCiro = 0;
+  let siYtdCiro = 0;
+  for (let m = 1; m <= ytdEnd; m++) {
+    if (!row.months[m]) continue;
+    soYtd27 += row.months[m].soForecast || 0;
+    siYtd27 += row.months[m].siForecast || 0;
+    soYtdCiro += row.months[m].soForecastCiro || 0;
+    siYtdCiro += row.months[m].siForecastCiro || 0;
+  }
+  row.ytd.soForecast = soYtd27;
+  row.ytd.siForecast = siYtd27;
+  row.ytd.soForecastCiro = soYtdCiro;
+  row.ytd.siForecastCiro = siYtdCiro;
+  row.ytd.soIndex = indexRatio(soYtd27, row.ytd.soActual || 0);
+  row.ytd.siIndex = indexRatio(siYtd27, row.ytd.siActual || 0);
+}
+
+/**
  * Üretim sonrası düzenlemeleri motora uygular.
  * @param {{ result: object, inputs: object }} job
- * @param {{ actuals?: array, forecasts?: array, lansman?: array }} edits
+ * @param {{ actuals?: array, forecasts?: array, lansman?: array, indexes?: array }} edits
  */
 function applyEdits(job, edits = {}) {
   const result = job.result;
   const inputs = job.inputs || {};
   const pricesByRef = result.pricesByRef || {};
+  const cfg = result.config || {};
 
   for (const a of edits.actuals || []) {
     const month = Number(a.month);
@@ -92,6 +153,29 @@ function applyEdits(job, edits = {}) {
     if (f.siF != null && f.siF !== '') {
       row.months[month].siForecast = round(f.siF);
       row.months[month].siForecastCiro = row.months[month].siForecast * whs;
+    }
+  }
+
+  for (const ix of edits.indexes || []) {
+    const raw = ix.index;
+    const bayiName = String(ix.bayi || '').trim().toUpperCase();
+    // TOTAL → tüm bayilere aynı Forecast Index (Excel TOTAL P gibi)
+    const targets = bayiName === 'TOTAL'
+      ? Object.keys(result.bayiForecasts || {})
+      : [ix.bayi];
+    for (const bayi of targets) {
+      const row = findBayiRow(result.bayiForecasts, bayi, ix.ref);
+      if (!row) continue;
+      if (raw == null || raw === '') {
+        row.indexOverride = null;
+        const fallback = Number(row.indexYtd != null ? row.indexYtd : 100);
+        recalculateRowFromIndex(row, Number.isFinite(fallback) ? fallback : 100, pricesByRef, cfg);
+        continue;
+      }
+      const indexVal = Number(raw);
+      if (!Number.isFinite(indexVal)) continue;
+      row.indexOverride = indexVal;
+      recalculateRowFromIndex(row, indexVal, pricesByRef, cfg);
     }
   }
 

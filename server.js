@@ -82,6 +82,10 @@ function summaryFromResult(result, brand, bayiler, workMonths) {
     workMonths,
     asOfMonth: cfg.asOfMonth,
     ytdEndMonth: cfg.ytdEndMonth,
+    zam1Month: Number((cfg.zam1 && cfg.zam1.month) || 2),
+    zam2Month: Number((cfg.zam2 && cfg.zam2.month) || 7),
+    zam1Factor: Number((cfg.zam1 && cfg.zam1.factor) || 1.03),
+    zam2Factor: Number((cfg.zam2 && cfg.zam2.factor) || 1.03),
     bayiler: Object.keys(result.bayiForecasts),
     catalog: result.catalog.length,
     lansmanSku: result.lansmanPlans.length,
@@ -495,7 +499,8 @@ app.post('/api/jobs/:id/apply', async (req, res) => {
     const edits = {
       actuals: Array.isArray(req.body.actuals) ? req.body.actuals : [],
       forecasts: Array.isArray(req.body.forecasts) ? req.body.forecasts : [],
-      lansman: Array.isArray(req.body.lansman) ? req.body.lansman : []
+      lansman: Array.isArray(req.body.lansman) ? req.body.lansman : [],
+      indexes: Array.isArray(req.body.indexes) ? req.body.indexes : []
     };
 
     // Geçmiş aylara (asOfMonth ve öncesi) forecast dokunulmaz

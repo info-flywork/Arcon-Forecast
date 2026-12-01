@@ -494,10 +494,6 @@ table.grid-table th.edit-col { color: #111; }
 .stock-alert summary { cursor: pointer; font-weight: 600; }
 .stock-alert ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
 .stock-alert code { font-size: 0.8rem; }
-table.grid-table tr.grey-sku td { color: #808080; }
-table.grid-table tr.grey-sku td.ref { color: #808080; background: #f5f5f5; }
-table.grid-table tbody tr.grey-sku:nth-child(even) td { background: #f3f3f3; }
-table.grid-table tbody tr.grey-sku:nth-child(even) td.ref { background: #f3f3f3; }
 
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .tabs .tab,
@@ -747,41 +743,34 @@ a.btn-secondary {
   font-weight: 600;
   font-size: 0.9rem;
 }
-.hub-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.month-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 12px;
-}
-.month-card {
-  text-align: center;
-  background: #fff;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px 14px;
-  cursor: pointer;
-  min-height: 88px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  transition: border-color 0.15s ease, transform 0.15s ease;
-}
-.month-card:hover { border-color: #111; transform: translateY(-1px); filter: none; }
-.month-name { display: block; font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--ink); }
-.month-sub { display: block; margin-top: 4px; color: var(--muted); font-size: 0.72rem; }
-.month-card.status-done { border-color: rgba(0,0,0,0.35); }
-.month-card.status-open { border-color: #111; box-shadow: 0 0 0 1px #111; }
-.month-card.status-pending { opacity: 0.85; }
-.month-card.status-baseline {
-  background: #ececec;
-  color: var(--ink);
-}
-.month-card.status-baseline .month-name,
-.month-card.status-baseline .month-sub { color: var(--ink); }
 .hub-hint { margin-top: 18px; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
-.hub-months.hidden, .hub-empty.hidden { display: none; }
+.hub-workspace { margin-top: 8px; }
+.hub-work-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px 24px;
+}
+.hub-work-copy h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.hub-work-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  max-width: 42rem;
+}
+.hub-workspace.hidden, .hub-empty.hidden { display: none; }
+@media (max-width: 720px) {
+  .hub-work-card { flex-direction: column; align-items: stretch; }
+}
 
 /* ---- Bayi / TOTAL sheet (Excel şablon UI) ---- */
 .bayi-chrome {
@@ -868,11 +857,71 @@ table.bayi-sheet thead th {
   top: 0;
   z-index: 2;
 }
+table.bayi-sheet th.bayi-sec {
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: #222;
+}
+table.bayi-sheet th.bayi-sec-so-unit { background: #222; }
+table.bayi-sheet th.bayi-sec-so-to { background: #334155; }
+table.bayi-sheet th.bayi-sec-si-unit { background: #1f5c3a; }
+table.bayi-sheet th.bayi-sec-si-to { background: #0f766e; }
+table.bayi-sheet th.bayi-mh-alt {
+  background: #e4efe8;
+}
+table.bayi-sheet th.bayi-sub-fc {
+  background: #ececec;
+}
+table.bayi-sheet td.bayi-si { background: #f3faf5; }
+table.bayi-sheet td.bayi-si-to { background: #ecfdf8; }
+table.bayi-sheet th.bayi-idx-ytd-h {
+  background: #f4c56a;
+  color: #111;
+  min-width: 72px;
+  white-space: normal;
+  line-height: 1.15;
+}
+table.bayi-sheet th.bayi-idx-fc-h {
+  background: #e07070;
+  color: #fff;
+  min-width: 56px;
+  white-space: normal;
+  line-height: 1.15;
+}
+table.bayi-sheet td.bayi-idx-ytd { background: #fff6e0; font-weight: 400; }
+table.bayi-sheet td.bayi-idx-fc { background: #fde8e8; font-weight: 400; }
+table.bayi-sheet td.bayi-idx-empty {
+  background: #fff;
+  border: 1px dashed #e07070;
+  min-width: 48px;
+}
+table.bayi-sheet td.bayi-idx-fc input.cell-edit,
+table.bayi-sheet td.editable.bayi-idx-fc input.cell-edit {
+  width: 56px;
+  max-width: 72px;
+  text-align: right;
+  font-weight: 400;
+  background: transparent;
+  border: 1px solid #e07070;
+  border-radius: 2px;
+  padding: 2px 4px;
+}
+table.bayi-sheet td.bayi-idx-empty input.cell-edit {
+  border-style: dashed;
+}
+table.bayi-sheet td.bayi-to {
+  background: #f7fafc;
+}
 table.bayi-sheet th.bayi-mh {
   background: #dedede;
   font-size: 0.7rem;
 }
 table.bayi-sheet th.bayi-sub {
+  white-space: normal;
+  line-height: 1.15;
+  min-width: 44px;
   background: #f0f0f0;
   font-size: 0.65rem;
   font-weight: 600;
@@ -904,17 +953,49 @@ table.xlsx-table tr.xlsx-product td {
   background: #ffffff !important;
 }
 table.xlsx-table tr.xlsx-grey td {
-  background: #e8e8e8 !important;
-  color: #666666 !important;
+  background: #a6a6a6 !important;
+  color: #111111 !important;
 }
 table.xlsx-table tr.xlsx-lansman td {
   background: #c5e0b3 !important;
+  color: #111 !important;
+}
+/* Bayi sheet: DURUM=L satır boyu yeşil */
+table.bayi-sheet tr.bayi-lansman td,
+table.bayi-sheet tr.bayi-lansman td.bayi-to,
+table.bayi-sheet tr.bayi-lansman td.bayi-si,
+table.bayi-sheet tr.bayi-lansman td.bayi-si-to,
+table.bayi-sheet tr.bayi-lansman td.bayi-idx-ytd,
+table.bayi-sheet tr.bayi-lansman td.bayi-idx-fc {
+  background: #c5e0b3 !important;
+  color: #111 !important;
 }
 table.xlsx-table tr.xlsx-product td[data-keep-fill="1"] {
   /* özel dolgu korunur */
 }
-table.bayi-sheet tr.grey-sku td { color: #808080; }
-table.bayi-sheet td.bayi-f { font-weight: 600; }
+/* DELİST / GRİ — şablon gibi satır boyu koyu gri */
+table.bayi-sheet tr.grey-sku td,
+table.bayi-sheet tr.grey-sku td.bayi-to,
+table.bayi-sheet tr.grey-sku td.bayi-si,
+table.bayi-sheet tr.grey-sku td.bayi-si-to,
+table.bayi-sheet tr.grey-sku td.bayi-idx-ytd,
+table.bayi-sheet tr.grey-sku td.bayi-idx-fc,
+table.bayi-sheet tr.grey-sku td.bayi-idx-empty {
+  background: #a6a6a6 !important;
+  color: #111111 !important;
+  border-color: #8f8f8f;
+}
+table.bayi-sheet tr.grey-sku:hover td {
+  background: #9a9a9a !important;
+}
+table.grid-table tr.grey-sku td {
+  background: #a6a6a6 !important;
+  color: #111111 !important;
+}
+table.bayi-sheet td.bayi-f,
+table.bayi-sheet td.num {
+  font-weight: 400;
+}
 .grid-wrap:has(.bayi-sheet-wrap),
 .grid-wrap:has(.bayi-chrome) {
   border: none;
@@ -958,4 +1039,428 @@ table.xlsx-table {
   background: transparent;
   overflow: visible;
   max-height: none;
+}
+
+/* ---- SRP,WHS Excel-benzeri ---- */
+.srp-chrome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.srp-chrome-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.srp-alert {
+  display: inline-block;
+  background: #c00000;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 2px;
+}
+.srp-note {
+  font-size: 0.78rem;
+  color: #666;
+  font-style: italic;
+  max-width: 280px;
+  text-align: right;
+}
+.srp-sheet-wrap {
+  overflow-x: auto;
+  border: 1px solid #c0c0c0;
+  background: #fff;
+}
+table.srp-sheet {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-family: Calibri, Arial, "IBM Plex Sans", sans-serif;
+  font-size: 11px;
+  color: #111;
+}
+table.srp-sheet th,
+table.srp-sheet td {
+  border: 1px solid #888;
+  padding: 3px 6px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+table.srp-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #d9d9d9;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+}
+table.srp-sheet th.srp-sec {
+  color: #fff;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+table.srp-sheet th.srp-sec-psf { background: #2f5496; }
+table.srp-sheet th.srp-sec-whs { background: #548235; }
+table.srp-sheet th.srp-sec-tsf { background: #833c0c; }
+table.srp-sheet th.srp-base-h { background: #bdd7ee; }
+table.srp-sheet th.srp-whs-h { background: #c6efce; }
+table.srp-sheet th.srp-zam,
+table.srp-sheet td.srp-zam {
+  background: #ffff00 !important;
+  font-weight: 700;
+}
+table.srp-sheet th.srp-zam {
+  line-height: 1.2;
+  vertical-align: middle;
+}
+table.srp-sheet th.srp-zam .srp-zam-rate {
+  display: block;
+  font-size: 0.95em;
+  font-weight: 800;
+  color: #9c0000;
+  margin-top: 2px;
+}
+table.srp-sheet tr.srp-group td {
+  background: #f4b183;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+table.srp-sheet tr.srp-row td { background: #ffffff; }
+table.srp-sheet tr.srp-lansman td,
+table.srp-sheet tr.srp-lansman td.srp-whs,
+table.srp-sheet tr.srp-lansman td.srp-psf,
+table.srp-sheet tr.srp-lansman td.srp-tsf,
+table.srp-sheet tr.srp-lansman td.srp-base {
+  background: #c5e0b3 !important;
+  color: #111 !important;
+}
+table.srp-sheet tr.grey-sku td {
+  background: #a6a6a6 !important;
+  color: #111 !important;
+}
+table.srp-sheet td.urun {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+table.srp-sheet td.ref { font-weight: 600; text-align: left; }
+table.srp-sheet td.srp-meta,
+table.srp-sheet td.srp-durum { text-align: center; }
+table.srp-sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.srp-sheet td.srp-whs { background: #f3fff5; }
+table.srp-sheet td.srp-tsf { background: #fff4e8; }
+.grid-wrap:has(.srp-sheet-wrap) {
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-height: none;
+}
+
+/* ---- LANSMAN sheet Excel birebir ---- */
+.lansman-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.lansman-hint {
+  font-size: 0.8rem;
+  color: #c00000;
+  font-weight: 600;
+  max-width: 480px;
+  text-align: right;
+}
+.lansman-sheet-wrap {
+  overflow-x: auto;
+  border: 1px solid #c0c0c0;
+  background: #fff;
+}
+table.lansman-sheet {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-family: Calibri, Arial, "IBM Plex Sans", sans-serif;
+  font-size: 11px;
+  color: #111;
+}
+table.lansman-sheet th,
+table.lansman-sheet td {
+  border: 1px solid #888;
+  padding: 3px 6px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+table.lansman-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #d9d9d9;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+}
+table.lansman-sheet th.lansman-adet-h {
+  background: #ed7d31;
+  color: #fff;
+}
+table.lansman-sheet th.lansman-pct-h {
+  background: #f4b183;
+  color: #111;
+}
+table.lansman-sheet th.lansman-bayi-h {
+  background: #c65911;
+  color: #fff;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+table.lansman-sheet th.lansman-sec {
+  color: #fff;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+table.lansman-sheet th.lansman-sec-total { background: #833c0c; }
+table.lansman-sheet th.lansman-sec-a { background: #c65911; }
+table.lansman-sheet th.lansman-sec-b { background: #ed7d31; }
+table.lansman-sheet th.lansman-sec-to { background: #843c0c; }
+table.lansman-sheet th.lansman-mh {
+  background: #fff2cc;
+  color: #c00000;
+  font-weight: 700;
+  font-size: 0.7rem;
+  min-width: 52px;
+}
+/* Excel: turuncu boş ayırıcı satır */
+table.lansman-sheet tr.lansman-group td {
+  background: #f4b183;
+  height: 10px;
+  padding: 2px;
+  border-color: #e0a06a;
+}
+table.lansman-sheet tr.lansman-row td { background: #ffffff; }
+table.lansman-sheet tr.lansman-l td,
+table.lansman-sheet tr.lansman-l td.lansman-adet,
+table.lansman-sheet tr.lansman-l td.lansman-pct,
+table.lansman-sheet tr.lansman-l td.lansman-to {
+  background: #c5e0b3 !important;
+  color: #111 !important;
+}
+table.lansman-sheet tr.lansman-l td.lansman-adet {
+  background: #a9d08e !important;
+  font-weight: 700;
+}
+table.lansman-sheet tr.grey-sku td {
+  background: #a6a6a6 !important;
+  color: #111 !important;
+  border-color: #8f8f8f;
+}
+table.lansman-sheet td.lansman-durum {
+  font-weight: 700;
+  text-align: center;
+}
+table.lansman-sheet td.urun {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+table.lansman-sheet td.ref { font-weight: 600; text-align: left; }
+table.lansman-sheet td.lansman-meta { text-align: center; }
+table.lansman-sheet td.lansman-comm { text-align: left; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+table.lansman-sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.lansman-sheet td.lansman-to { background: #fff8f0; }
+.grid-wrap:has(.lansman-sheet-wrap) {
+  border: none;
+  background: transparent;
+  overflow: visible;
+  max-height: none;
+}
+
+/* ---- ERP tek sayfa kabuğu ---- */
+body.erp-body {
+  background: #e8eaed;
+  min-height: 100vh;
+}
+.erp-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.erp-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+.erp-brand-mark {
+  flex: 0 0 auto;
+  letter-spacing: 0.18em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.erp-brand-mark span {
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.erp-brands {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+}
+.erp-brands .brand-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.erp-top-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.erp-shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+.erp-side {
+  background: #1c1f24;
+  color: #fff;
+  padding: 14px 10px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: calc(100vh - 56px);
+}
+.erp-side-label {
+  margin: 10px 8px 4px;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9aa0a8;
+}
+.erp-side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.erp-nav-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #9aa0a8;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.erp-nav-btn:hover:not(:disabled) {
+  background: #2a2f36;
+  color: #fff;
+  filter: none;
+}
+.erp-nav-btn.active {
+  background: #2a2f36;
+  color: #fff;
+  font-weight: 600;
+}
+.erp-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.erp-sheet-btn { font-size: 0.82rem; padding: 8px 12px; }
+.erp-side-status {
+  margin-top: auto;
+  padding: 10px 8px 0;
+  font-size: 0.72rem;
+  color: #9aa0a8;
+  line-height: 1.35;
+}
+.erp-main {
+  padding: 16px 18px 40px;
+  min-width: 0;
+  overflow: auto;
+}
+.erp-global-status:empty,
+.erp-global-status.hidden { display: none; }
+.erp-panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px 22px;
+}
+.erp-panel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.erp-panel-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+.erp-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.erp-form .section-head { margin-top: 0; }
+.erp-result {
+  border: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.erp-panel.result-wide {
+  max-width: none;
+  padding: 12px 14px 20px;
+}
+.erp-panel.result-wide .grid-wrap {
+  max-height: calc(100vh - 220px);
+}
+.erp-tabs-hidden { display: none !important; }
+.erp-panel.hidden,
+.hub-empty.hidden { display: none; }
+
+@media (max-width: 900px) {
+  .erp-shell { grid-template-columns: 1fr; }
+  .erp-side {
+    min-height: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 10px;
+  }
+  .erp-side-label { display: none; }
+  .erp-side-nav { flex-direction: row; flex-wrap: wrap; }
+  .erp-side-status { width: 100%; margin-top: 0; }
 }

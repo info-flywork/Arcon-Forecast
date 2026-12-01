@@ -13,11 +13,12 @@ const {
   TEMPLATE_CONSTANTS
 } = require('../engine/formulas');
 
-const GREY_FONT = { color: { argb: 'FF808080' } };
+/** Şablon DELİST/GRİ: satır boyu koyu gri (#A6A6A6) */
+const GREY_FONT = { color: { argb: 'FF111111' } };
 const GREY_FILL = {
   type: 'pattern',
   pattern: 'solid',
-  fgColor: { argb: 'FFF0F0F0' }
+  fgColor: { argb: 'FFA6A6A6' }
 };
 /** Şablon lansman (DURUM=L): yeşil #C5E0B3 */
 const LANSMAN_FILL = {
