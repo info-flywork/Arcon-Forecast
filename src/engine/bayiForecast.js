@@ -46,7 +46,9 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
     out[bayi] = catalog.map((product) => {
       const key = product.referans1 || product.barkod1;
       const idxInfo = indexMap.get(key) || { index: 100 };
-      const index = product.indexOverride != null ? product.indexOverride : idxInfo.index;
+      // Forecast Index manuel: override yoksa forecast üretme (0)
+      const hasManualIndex = product.indexOverride != null && product.indexOverride !== '';
+      const index = hasManualIndex ? Number(product.indexOverride) : null;
       const so = aggregateMonthly(so2026, bayi, product, year);
       const si = aggregateMonthly(si2026, bayi, product, year);
       const months = {};
@@ -55,10 +57,12 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         const m = ay.no;
         const soAct = so[m].adet;
         const siAct = si[m].adet;
-        // Şablon W
-        const soFc = soUnitForecast(product.durum, soAct, index);
+        // Şablon W — Index girilmeden forecast yok
+        const soFc = index != null && Number.isFinite(index)
+          ? soUnitForecast(product.durum, soAct, index)
+          : 0;
         // Şablon EY = W * EY$4 (L → 0)
-        const siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
+        const siFc = soFc ? siUnitForecast(product.durum, soFc, soToSiFactor) : 0;
 
         const priceRow = pricesByRef && pricesByRef[key];
         const psf = (priceRow && priceRow.psf && priceRow.psf[m]) || product.psf2026 || 0;
@@ -107,9 +111,9 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
 
       return {
         product,
-        index,
+        index: hasManualIndex ? index : null,
         indexYtd: idxInfo.index,
-        indexOverride: product.indexOverride != null ? product.indexOverride : null,
+        indexOverride: hasManualIndex ? index : null,
         months,
         ytd: {
           soActual: soYtd26,

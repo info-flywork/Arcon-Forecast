@@ -49,8 +49,10 @@ function shapeBayiRows(rows) {
       grey: isGrey(p),
       lansman: durumUp === 'L' || durumUp === 'LANSMAN',
       abc: p.abc || '',
-      // Forecast Index: satır override (bayi+ref); yoksa boş — mağaza doldurur
-      index: round(row.index),
+      // Forecast Index sadece manuel; boşsa null (INDEX DATA yazılmaz)
+      index: row.indexOverride != null && row.indexOverride !== ''
+        ? round(row.indexOverride)
+        : (p.indexOverride != null && p.indexOverride !== '' ? round(p.indexOverride) : null),
       indexOverride: row.indexOverride != null && row.indexOverride !== ''
         ? round(row.indexOverride)
         : (p.indexOverride != null && p.indexOverride !== '' ? round(p.indexOverride) : null),

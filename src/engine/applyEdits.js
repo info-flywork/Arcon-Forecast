@@ -167,9 +167,10 @@ function applyEdits(job, edits = {}) {
       const row = findBayiRow(result.bayiForecasts, bayi, ix.ref);
       if (!row) continue;
       if (raw == null || raw === '') {
+        // Index silindi → Forecast Index boş, forecast 0
         row.indexOverride = null;
-        const fallback = Number(row.indexYtd != null ? row.indexYtd : 100);
-        recalculateRowFromIndex(row, Number.isFinite(fallback) ? fallback : 100, pricesByRef, cfg);
+        row.index = null;
+        recalculateRowFromIndex(row, 0, pricesByRef, cfg);
         continue;
       }
       const indexVal = Number(raw);

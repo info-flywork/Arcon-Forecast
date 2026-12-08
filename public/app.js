@@ -1051,14 +1051,16 @@
     var durum = String(row.durum || '').trim().toLocaleUpperCase('tr-TR');
     var isAktif = durum === 'AKTİF' || durum === 'AKTIF';
     var isL = durum === 'L' || durum === 'LANSMAN' || !!row.lansman;
-    if (indexVal == null || indexVal === '') {
+    var cleared = indexVal == null || indexVal === '';
+    var idx = cleared ? 0 : Number(indexVal);
+    if (!cleared && !Number.isFinite(idx)) return;
+    if (cleared) {
       row.indexOverride = null;
-      return;
+      row.index = null;
+    } else {
+      row.indexOverride = idx;
+      row.index = idx;
     }
-    var idx = Number(indexVal);
-    if (!Number.isFinite(idx)) return;
-    row.indexOverride = idx;
-    row.index = idx;
     if (!row.months) row.months = {};
     if (!row.ytd) row.ytd = {};
 
@@ -1655,11 +1657,11 @@
       var rowCls = 'bayi-row' + (r.grey ? ' grey-sku' : '') + (r.lansman && !r.grey ? ' bayi-lansman' : '');
       var ytd = r.ytd || {};
       var draftIx = draftValue('index', bayi, r.ref, null, 'index', null);
+      // Forecast Index kutusu: sadece manuel giriş (boş gelir; INDEX DATA yazılmaz)
       var fcIdx = draftIx != null && draftIx !== ''
         ? Number(draftIx)
-        : (r.indexOverride != null && r.indexOverride !== '' ? r.indexOverride : null);
+        : (r.indexOverride != null && r.indexOverride !== '' ? Number(r.indexOverride) : null);
       if (fcIdx != null && !Number.isFinite(fcIdx)) fcIdx = null;
-      // Sağdaki Index kolonları: override varsa o, yoksa boş (şablon: mağaza doldurur)
       var dataCells = '';
       sections.forEach(function (sec) {
         dataCells += sectionCells(r, ytd, fcIdx, sec);
