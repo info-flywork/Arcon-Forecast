@@ -16,7 +16,7 @@ const { createWorkspaceStore, BRANDS } = require('./src/store/workspaceStore');
 const { workbookSheetToHtml, resolveDownloadPath } = require('./src/excel/sheetToHtml');
 
 const app = express();
-const PORT = process.env.PORT || 3847;
+const PORT = 3090;
 
 const jobs = createJobStore({ ttlMs: 400 * 24 * 60 * 60 * 1000 }); // ~13 ay
 const workspaces = createWorkspaceStore();
