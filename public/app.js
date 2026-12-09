@@ -104,6 +104,12 @@
     return String(bayi || '') + '|' + String(ref || '');
   }
 
+  // DİĞER bayisi: SO verisi yok → SI forecast doğrudan SI actual × index
+  function isDigerName(bayi) {
+    var u = String(bayi || '').trim().toLocaleUpperCase('tr-TR');
+    return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
+  }
+
   var SESSION_KEY = 'arconForecastJob';
   function saveSession(extra) {
     try {
@@ -1045,8 +1051,9 @@
    * SO/SI UNIT + SO/SI T/O tüm aylar: Forecast = ROUND(Actual×P/100)
    * Blok Index sütunu = Forecast/Actual×100
    */
-  function recalcBayiRowLocal(row, indexVal) {
+  function recalcBayiRowLocal(row, indexVal, bayi) {
     if (!row) return;
+    var diger = isDigerName(bayi);
     var ytdEnd = Number((state.summary && state.summary.ytdEndMonth) || 12);
     var durum = String(row.durum || '').trim().toLocaleUpperCase('tr-TR');
     var isAktif = durum === 'AKTİF' || durum === 'AKTIF';
@@ -1082,8 +1089,12 @@
     for (var m = 1; m <= 12; m++) {
       var mon = row.months[m] || (row.months[m] = {});
       var soA = Number(mon.soA) || 0;
-      var soF = isAktif ? Math.round((soA * idx) / 100) : 0;
-      var siF = isL ? 0 : soF;
+      var siA = Number(mon.siA) || 0;
+      // DİĞER: SO yok → SI forecast = ROUND(SI actual × index/100); diğer bayiler: SI = SO
+      var soF = (!diger && isAktif) ? Math.round((soA * idx) / 100) : 0;
+      var siF = diger
+        ? (isAktif ? Math.round((siA * idx) / 100) : 0)
+        : (isL ? 0 : soF);
       mon.soF = soF;
       mon.siF = siF;
       mon.soFc = Math.round(soF * soPrice * 100) / 100;
@@ -1177,7 +1188,7 @@
     if (rawValue === '' || rawValue == null) {
       row.indexOverride = null;
     } else {
-      recalcBayiRowLocal(row, rawValue);
+      recalcBayiRowLocal(row, rawValue, bayi);
     }
     // Tam tablo redraw yok → sayfa başına zıplamaz
     patchBayiRowForecastDom(bayi, ref, rawValue);
@@ -1250,9 +1261,9 @@
         var wy = window.scrollY || 0;
         return ensureSheetData(bayi).then(function () {
           var row = findBayiRowLocal(bayi, ref);
-          // Sunucu cevabına güven + gönderdiğimiz index ile yeniden hesapla (DOM/input senkron)
+          // Sunucu cevabı otoritedir (DİĞER SI, TOTAL karması dahil) — yerel yeniden hesap yok,
+          // sadece input senkronu için indexOverride set edilir
           if (row && indexVal != null) {
-            recalcBayiRowLocal(row, indexVal);
             row.indexOverride = indexVal;
           }
           patchBayiRowForecastDom(bayi, ref, indexVal);
@@ -1393,7 +1404,7 @@
     selected.forEach(function (b) {
       if (ordered.indexOf(b) < 0) ordered.push(b);
     });
-    return ['ÖZET', 'TOTAL'].concat(ordered, ['LANSMAN', 'SRP,WHS', 'SİPARİŞ']);
+    return ['ÖZET', 'TOTAL'].concat(ordered, ['LANSMAN', 'SRP,WHS', 'SİPARİŞ', 'SİP. ÖZET']);
   }
   function renderTabs() {
     if (tabsEl && !tabsEl.hasAttribute('hidden')) {
@@ -2222,6 +2233,10 @@
     var body = '';
     var shown = 0;
     rows.forEach(function (r) {
+      // Eski job'larda sızabilen mükerrer başlık satırını ele (yeni üretimlerde zaten temiz)
+      var refL = String(r.ref || '').trim().toLocaleLowerCase('tr');
+      var urunL = String(r.urun || '').trim().toLocaleLowerCase('tr');
+      if (refL === 'referans' || urunL === 'ürün adı' || urunL === 'urun adi') return;
       if (!matchFilter({ ref: r.ref, urun: r.urun })) return;
       if (state.onlyNonzero && !(r.adet || r.euro)) return;
       shown++;
