@@ -41,7 +41,13 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
   const soToSiFactor = cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor;
   const out = {};
 
+  const isDiger = (b) => {
+    const u = String(b || '').toLocaleUpperCase('tr-TR');
+    return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
+  };
+
   for (const bayi of bayiler) {
+    const diger = isDiger(bayi);
     const indexMap = indexes[bayi] || new Map();
     out[bayi] = catalog.map((product) => {
       const key = product.referans1 || product.barkod1;
@@ -57,12 +63,20 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
         const m = ay.no;
         const soAct = so[m].adet;
         const siAct = si[m].adet;
-        // Şablon W — Index girilmeden forecast yok
-        const soFc = index != null && Number.isFinite(index)
-          ? soUnitForecast(product.durum, soAct, index)
-          : 0;
-        // Şablon EY = W * EY$4 (L → 0)
-        const siFc = soFc ? siUnitForecast(product.durum, soFc, soToSiFactor) : 0;
+        const hasIndex = index != null && Number.isFinite(index);
+        let soFc;
+        let siFc;
+        if (diger) {
+          // DİĞER: SO yok (onlardan SO verisi alınmıyor).
+          // SI forecast doğrudan SI actual × index (INDEX DATA SI bazlı).
+          soFc = 0;
+          siFc = hasIndex ? soUnitForecast(product.durum, siAct, index) : 0;
+        } else {
+          // Şablon W — Index girilmeden forecast yok
+          soFc = hasIndex ? soUnitForecast(product.durum, soAct, index) : 0;
+          // Şablon EY = W * EY$4 (L → 0)
+          siFc = soFc ? siUnitForecast(product.durum, soFc, soToSiFactor) : 0;
+        }
 
         const priceRow = pricesByRef && pricesByRef[key];
         const psf = (priceRow && priceRow.psf && priceRow.psf[m]) || product.psf2026 || 0;

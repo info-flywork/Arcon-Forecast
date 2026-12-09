@@ -19,6 +19,7 @@ Uygulama: `src/engine/formulas.js` (+ `bayiForecast`, `pricing`, `indexCalc`, `l
 | CK Forecast SO T/O | `W * VLOOKUP(PSF) * (1-CK$4)` CK$4=0.08 | `soToForecast` |
 | EX Actual SI | `SUMIFS('SI 2026'!$U:…)` | `siActual` |
 | EY Forecast SI | `ROUND(IF($A="L",0,W*EY$4),0)` EY$4=1 | `siUnitForecast` |
+| EY Forecast SI (**DİĞER**) | `ROUND(IF($A="AKTİF", SI_actual*$P/100,0),0)` (SO yok) | `soUnitForecast(durum, siAct, index)` |
 | HL Actual SI T/O | `SUMIFS('SI 2026'!$X:…)` | `siActualCiro` |
 | HM Forecast SI T/O | `VLOOKUP(WHS)*EY*(1-$I$3)` I$3=0.03 | `siToForecast` |
 | Q/R YTD | `SUMIFS` aylık Actual/Forecast | `item.ytd.*` |

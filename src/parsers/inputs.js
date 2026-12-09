@@ -186,7 +186,15 @@ function mapSipOzet(rows) {
     sektor1: pick(r, ['sektör1', 'sektor1', 'g']),
     exwork: toNumber(pick(r, ['exwork', 'h'])),
     adet: toInt(pick(r, ['adet', 'i']))
-  })).filter((x) => x.referans || x.urunAdi);
+  })).filter((x) => {
+    if (!(x.referans || x.urunAdi)) return false;
+    // Dosyada mükerrer başlık satırı olabilir → ele
+    const ref = String(x.referans || '').trim().toLocaleLowerCase('tr');
+    const ad = String(x.urunAdi || '').trim().toLocaleLowerCase('tr');
+    const fa = String(x.faturaAy || '').trim().toLocaleLowerCase('tr');
+    if (ref === 'referans' || ad === 'ürün adı' || ad === 'urun adi' || fa === 'faturalama ayı') return false;
+    return true;
+  });
 }
 
 function catalogFromIndex(indexRows = []) {

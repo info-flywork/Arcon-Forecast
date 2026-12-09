@@ -48,7 +48,7 @@ function shapeBayiRows(rows) {
       bayiDurum: p.bayiDurum || '',
       grey: isGrey(p),
       lansman: durumUp === 'L' || durumUp === 'LANSMAN',
-      abc: p.abc || '',
+      abc: row.abc || p.abc || '',
       // Forecast Index sadece manuel; boşsa null (INDEX DATA yazılmaz)
       index: row.indexOverride != null && row.indexOverride !== ''
         ? round(row.indexOverride)

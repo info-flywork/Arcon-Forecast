@@ -2,7 +2,48 @@
 
 const { DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { isGrey } = require('./greyStock');
+const { keyMatch } = require('./indexCalc');
 const { siparisAdet } = require('./formulas');
+
+/**
+ * SİPARİŞ sheet sağ bölgesi — ürün bazında aylık SO/SI (yıl bazlı), tüm bayiler toplamı.
+ * SO kaynağı: INDEX DATA; SI kaynağı: INDEX DATA SI.
+ * @returns {Map<string, {so:{[yil]:number[]}, si:{[yil]:number[]}}>}
+ */
+function buildSiparisSalesHistory(catalog, indexData = [], indexDataSi = [], cfg = {}) {
+  const priorYear = cfg.priorYear ?? DEFAULT_CONFIG.priorYear;
+  const baseYear = cfg.baseYear ?? DEFAULT_CONFIG.baseYear;
+  const years = [priorYear, baseYear];
+
+  const emptyByYear = () => {
+    const o = {};
+    for (const y of years) o[y] = new Array(13).fill(0); // 1..12 kullanılır
+    return o;
+  };
+
+  // Yıla göre ön filtre (performans)
+  const soRows = indexData.filter((r) => years.includes(r.yil));
+  const siRows = indexDataSi.filter((r) => years.includes(r.yil));
+
+  const out = new Map();
+  for (const product of catalog) {
+    const key = product.referans1 || product.barkod1;
+    const so = emptyByYear();
+    const si = emptyByYear();
+    for (const r of soRows) {
+      if (!keyMatch(r, product)) continue;
+      const m = r.aySira;
+      if (so[r.yil] && m >= 1 && m <= 12) so[r.yil][m] += r.adet || 0;
+    }
+    for (const r of siRows) {
+      if (!keyMatch(r, product)) continue;
+      const m = r.aySira;
+      if (si[r.yil] && m >= 1 && m <= 12) si[r.yil][m] += r.adet || 0;
+    }
+    out.set(key, { so, si, priorYear, baseYear });
+  }
+  return out;
+}
 
 /**
  * 3 aylık sipariş ihtiyacı:
@@ -106,4 +147,4 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
   });
 }
 
-module.exports = { buildSiparis };
+module.exports = { buildSiparis, buildSiparisSalesHistory };

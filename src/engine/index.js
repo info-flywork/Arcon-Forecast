@@ -10,7 +10,7 @@ const { computeIndexes } = require('./indexCalc');
 const { buildPriceCalendar } = require('./pricing');
 const { buildBayiForecasts } = require('./bayiForecast');
 const { buildLansmanPlan } = require('./lansman');
-const { buildSiparis } = require('./siparis');
+const { buildSiparis, buildSiparisSalesHistory } = require('./siparis');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { prepareCatalogWithStock } = require('./greyStock');
 
@@ -35,7 +35,7 @@ function runForecastEngine(inputs, config = {}) {
   const stockCheck = prepared.stockCheck;
   const abcInfo = resolveAbc(
     catalog,
-    [...(inputs.so2026 || []), ...(inputs.si2026 || [])],
+    { so2026: inputs.so2026 || [], si2026: inputs.si2026 || [] },
     cfg
   );
 
@@ -57,6 +57,15 @@ function runForecastEngine(inputs, config = {}) {
     cfg
   );
 
+  // Bayi-bazlı ABC (adet bazlı): her satıra kendi bayisinin ABC'sini yaz.
+  for (const bayi of Object.keys(bayiForecasts)) {
+    const map = (abcInfo.byBayi && abcInfo.byBayi[bayi]) || {};
+    for (const row of bayiForecasts[bayi]) {
+      const key = row.product.referans1 || row.product.barkod1;
+      row.abc = (key && map[key]) || row.product.abc || 'C';
+    }
+  }
+
   const lansmanPlans = buildLansmanPlan(
     catalog,
     inputs.lansman || [],
@@ -71,6 +80,18 @@ function runForecastEngine(inputs, config = {}) {
     inputs.stok || [],
     cfg
   );
+
+  // SİPARİŞ sağ bölgesi: ürün bazında aylık SO/SI geçmişi (2025/2026, tüm bayiler)
+  const salesHistory = buildSiparisSalesHistory(
+    catalog,
+    inputs.indexData || [],
+    inputs.indexDataSi || [],
+    cfg
+  );
+  for (const item of siparis) {
+    const key = item.product.referans1 || item.product.barkod1;
+    item.salesHistory = salesHistory.get(key) || null;
+  }
 
   const total = buildTotal(bayiForecasts, lansmanPlans, pricesByRef);
   const ozet = buildOzet(bayiForecasts, lansmanPlans, pricesByRef);

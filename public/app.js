@@ -1868,11 +1868,32 @@
       return '<th class="srp-m srp-whs-h' + monthCls(i + 1) + '">' + monthHeadLabel(a, i + 1) + '</th>';
     }).join('');
 
+    function pctOf(factor) {
+      var f = Number(factor);
+      if (!Number.isFinite(f) || f <= 0) return 0;
+      return Math.round((f - 1) * 1000) / 10;
+    }
+    function monthOpts(sel) {
+      return SRP_AY.map(function (a, i) {
+        return '<option value="' + (i + 1) + '"' + ((i + 1) === sel ? ' selected' : '') + '>' + a + '</option>';
+      }).join('');
+    }
+    var zamEditor =
+      '<div class="srp-zam-editor" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+        '<span style="font-weight:600">Zam (tahmini):</span>' +
+        '<label>1. zam <select data-zam="m1">' + monthOpts(zam1) + '</select> ' +
+          '<input data-zam="p1" type="number" step="0.1" value="' + pctOf(zam1Factor) + '" style="width:58px">%</label>' +
+        '<label>2. zam <select data-zam="m2">' + monthOpts(zam2) + '</select> ' +
+          '<input data-zam="p2" type="number" step="0.1" value="' + pctOf(zam2Factor) + '" style="width:58px">%</label>' +
+        '<button type="button" data-zam-apply class="btn">Uygula</button>' +
+      '</div>';
+
     var chrome =
       '<div class="srp-chrome">' +
         '<div class="srp-chrome-left">' +
           '<div class="bayi-logo">ARCON <span class="bayi-star" aria-hidden="true">★</span></div>' +
         '</div>' +
+        zamEditor +
         '<div class="srp-note">*Bu sayfada yapılan değişiklikler diğer sayfalara otomatik aktarılır.</div>' +
       '</div>';
 
@@ -1903,11 +1924,52 @@
       '</table></div>';
 
     gridEl.innerHTML = chrome + table;
+    wireSrpZamEditor();
     if (rowCountEl) {
       rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) +
         ' ürün · SRP,WHS · zam: ' + SRP_AY[zam1 - 1] + ' ' + zamFactorLabel(zam1Factor) +
         ', ' + SRP_AY[zam2 - 1] + ' ' + zamFactorLabel(zam2Factor);
     }
+  }
+
+  // Üretim sonrası zam revizesi (marka bazında ay/oran değişebilir — tahmin)
+  function wireSrpZamEditor() {
+    var box = gridEl && gridEl.querySelector('.srp-zam-editor');
+    if (!box) return;
+    var btn = box.querySelector('[data-zam-apply]');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var m1 = Number(box.querySelector('[data-zam="m1"]').value) || 2;
+      var m2 = Number(box.querySelector('[data-zam="m2"]').value) || 7;
+      var p1 = Number(String(box.querySelector('[data-zam="p1"]').value).replace(',', '.'));
+      var p2 = Number(String(box.querySelector('[data-zam="p2"]').value).replace(',', '.'));
+      var f1 = 1 + (Number.isFinite(p1) ? p1 : 0) / 100;
+      var f2 = 1 + (Number.isFinite(p2) ? p2 : 0) / 100;
+      var old = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Uygulanıyor…';
+      fetch('/api/jobs/' + encodeURIComponent(state.jobId) + '/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zam: { zam1: { month: m1, factor: f1 }, zam2: { month: m2, factor: f2 } } })
+      })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Zam uygulanamadı');
+          if (res.body.summary) state.summary = res.body.summary;
+          if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+          // Fiyat + ciro değişti → tüm sheet cache’lerini düş, yeniden yükle
+          state.data.pricing = null;
+          state.loadedSheets = {};
+          if (state.data && state.data.bayiForecasts) state.data.bayiForecasts = {};
+          if (res.body.data && res.body.data.ozet) state.data.ozet = res.body.data.ozet;
+          render();
+        })
+        .catch(function (e) {
+          if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = e.message; }
+        })
+        .then(function () { btn.disabled = false; btn.textContent = old; });
+    });
   }
 
   // ---- ÖZET (şablon birebir: T/O + UNIT) ----

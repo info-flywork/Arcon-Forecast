@@ -2,6 +2,7 @@
 
 const { buildLansmanPlan } = require('./lansman');
 const { buildSiparis } = require('./siparis');
+const { buildPriceCalendar } = require('./pricing');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { keyMatch } = require('./indexCalc');
 const {
@@ -70,9 +71,15 @@ function rebuildDerived(result, inputs) {
 /**
  * Forecast Index değişince satırın SO/SI unit + T/O forecast’lerini yeniden hesaplar.
  */
-function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}) {
+function isDigerName(bayi) {
+  const u = String(bayi || '').toLocaleUpperCase('tr');
+  return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
+}
+
+function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}, opts = {}) {
   const product = row.product || {};
   const key = productKey(product);
+  const diger = !!opts.diger;
   const soToDiscount =
     cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount;
   const siToDiscount =
@@ -86,8 +93,16 @@ function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}) {
     if (!row.months[m]) continue;
     const mon = row.months[m];
     const soAct = mon.soActual || 0;
-    const soFc = soUnitForecast(product.durum, soAct, index);
-    const siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
+    let soFc;
+    let siFc;
+    if (diger) {
+      // DİĞER: SO yok → SI forecast doğrudan SI actual × index
+      soFc = 0;
+      siFc = soUnitForecast(product.durum, mon.siActual || 0, index);
+    } else {
+      soFc = soUnitForecast(product.durum, soAct, index);
+      siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
+    }
     const { psf, whs } = priceFor(pricesByRef, key, m, product);
     mon.soForecast = soFc;
     mon.siForecast = siFc;
@@ -166,17 +181,18 @@ function applyEdits(job, edits = {}) {
     for (const bayi of targets) {
       const row = findBayiRow(result.bayiForecasts, bayi, ix.ref);
       if (!row) continue;
+      const opts = { diger: isDigerName(bayi) };
       if (raw == null || raw === '') {
         // Index silindi → Forecast Index boş, forecast 0
         row.indexOverride = null;
         row.index = null;
-        recalculateRowFromIndex(row, 0, pricesByRef, cfg);
+        recalculateRowFromIndex(row, 0, pricesByRef, cfg, opts);
         continue;
       }
       const indexVal = Number(raw);
       if (!Number.isFinite(indexVal)) continue;
       row.indexOverride = indexVal;
-      recalculateRowFromIndex(row, indexVal, pricesByRef, cfg);
+      recalculateRowFromIndex(row, indexVal, pricesByRef, cfg, opts);
     }
   }
 
@@ -210,6 +226,37 @@ function applyEdits(job, edits = {}) {
       inputs.noktalar || [],
       result.config
     );
+  }
+
+  // Zam değişimi → fiyat takvimini yeniden kur, tüm forecast cirolarını güncelle.
+  // (Marka bazında zam ay/oranı sonradan revize edilebilir — tahmin.)
+  if (edits.zam && typeof edits.zam === 'object') {
+    const z = edits.zam;
+    const curZ1 = cfg.zam1 || { month: 2, factor: 1.03 };
+    const curZ2 = cfg.zam2 || { month: 7, factor: 1.03 };
+    if (z.zam1) {
+      cfg.zam1 = {
+        month: Number(z.zam1.month != null ? z.zam1.month : curZ1.month),
+        factor: Number(z.zam1.factor != null ? z.zam1.factor : curZ1.factor)
+      };
+    }
+    if (z.zam2) {
+      cfg.zam2 = {
+        month: Number(z.zam2.month != null ? z.zam2.month : curZ2.month),
+        factor: Number(z.zam2.factor != null ? z.zam2.factor : curZ2.factor)
+      };
+    }
+    result.config = cfg;
+    const newPrices = buildPriceCalendar(result.catalog, cfg);
+    result.pricesByRef = newPrices;
+    // Fiyat değişti → her satırın cirolarını (ve index varsa adetlerini) yeniden hesapla
+    for (const bayi of Object.keys(result.bayiForecasts || {})) {
+      const opts = { diger: isDigerName(bayi) };
+      for (const row of result.bayiForecasts[bayi]) {
+        const idx = row.indexOverride != null ? Number(row.indexOverride) : 0;
+        recalculateRowFromIndex(row, idx, newPrices, cfg, opts);
+      }
+    }
   }
 
   // YTD forecast totals may drift after forecast overrides — refresh ytd soForecast/siForecast

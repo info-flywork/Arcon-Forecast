@@ -54,84 +54,164 @@ function productKey(p) {
 }
 
 /**
- * Ciroya göre Pareto ABC.
- * A: kümülatif <= %80, B: <= %95, C: kalan
+ * Satış satırlarından bayiye göre ADET haritası.
+ * Her satırın adedi, satırın referans ve barkod anahtarlarına yazılır
+ * (okuma tek anahtardan yapıldığı için mükerrer sayım olmaz).
+ * @param {Array} salesRows
+ * @param {string|null} bayi null → tüm bayiler (overall)
  */
-function assignAbc(products, salesRows = [], cfg = {}) {
+function adetByKey(salesRows = [], bayi = null) {
+  const map = new Map();
+  const wantBayi = bayi == null ? null : String(bayi).toUpperCase();
+  for (const s of salesRows) {
+    if (wantBayi != null && String(s.bayi).toUpperCase() !== wantBayi) continue;
+    const keys = [s.referans, s.barkod].filter(Boolean);
+    const adet = s.adet || 0;
+    for (const k of keys) map.set(k, (map.get(k) || 0) + adet);
+  }
+  return map;
+}
+
+function lookupAdet(adetMap, p) {
+  return (
+    adetMap.get(p.referans1) ||
+    adetMap.get(p.barkod1) ||
+    adetMap.get(p.referans2) ||
+    adetMap.get(p.barkod2) ||
+    0
+  );
+}
+
+/**
+ * ADET bazlı Pareto ABC sıralaması.
+ * A: kümülatif <= %80, B: <= %95, C: kalan.
+ * @returns {{ abcMap: Object, total: number }} abcMap: productKey → 'A'|'B'|'C'
+ */
+function rankAdet(products, adetMap, cfg = {}) {
   const aTh = cfg.abcAThreshold ?? DEFAULT_CONFIG.abcAThreshold;
   const bTh = cfg.abcBThreshold ?? DEFAULT_CONFIG.abcBThreshold;
 
-  const ciroByKey = new Map();
-  for (const s of salesRows) {
-    const keys = [s.referans, s.barkod].filter(Boolean);
-    for (const k of keys) {
-      ciroByKey.set(k, (ciroByKey.get(k) || 0) + (s.ciro || 0));
-    }
-  }
+  const scored = products.map((p) => ({ product: p, adet: lookupAdet(adetMap, p) }));
+  scored.sort((a, b) => b.adet - a.adet);
+  const total = scored.reduce((sum, x) => sum + x.adet, 0);
 
-  const scored = products.map((p) => {
-    const ciro =
-      ciroByKey.get(p.referans1) ||
-      ciroByKey.get(p.barkod1) ||
-      ciroByKey.get(p.referans2) ||
-      ciroByKey.get(p.barkod2) ||
-      p.ciro ||
-      0;
-    return { product: p, ciro };
-  });
-
-  scored.sort((a, b) => b.ciro - a.ciro);
-  const total = scored.reduce((sum, x) => sum + x.ciro, 0);
-
+  const abcMap = {};
   if (total <= 0) {
-    for (const p of products) p.abc = p.abc || 'C';
-    return products;
+    for (const p of products) {
+      const key = productKey(p);
+      if (key) abcMap[key] = 'C';
+    }
+    return { abcMap, total: 0 };
   }
 
   let cumulative = 0;
   for (const item of scored) {
-    cumulative += item.ciro;
+    cumulative += item.adet;
     const share = cumulative / total;
     let abc = 'C';
     if (share <= aTh) abc = 'A';
     else if (share <= bTh) abc = 'B';
-    item.product.abc = abc;
-    item.product.paretoCiro = item.ciro;
-    item.product.paretoCumShare = share;
+    const key = productKey(item.product);
+    if (key) abcMap[key] = abc;
   }
+  return { abcMap, total };
+}
 
+/**
+ * Geriye dönük uyum / smoke-test: tek satış havuzundan ADET bazlı ABC atar.
+ * product.abc set eder.
+ */
+function assignAbc(products, salesRows = [], cfg = {}) {
+  const { abcMap } = rankAdet(products, adetByKey(salesRows, null), cfg);
+  for (const p of products) {
+    const key = productKey(p);
+    p.abc = (key && abcMap[key]) || p.abc || 'C';
+  }
   return products;
 }
 
-function applyCachedAbc(products, abcByRef) {
-  const map = abcByRef || {};
-  for (const p of products) {
-    const key = productKey(p);
-    const alt = String(p.barkod1 || '').trim();
-    if (key && map[key]) p.abc = map[key];
-    else if (alt && map[alt]) p.abc = map[alt];
-    else p.abc = p.abc || 'C'; // yeni SKU: sonraki tam yenilemeye kadar C
-  }
-  return products;
+/**
+ * Bayinin ABC satış kaynağını seçer:
+ * ana bayiler sahadaki sell-out (SO) adedi; SO yoksa (ör. DİĞER) sell-in (SI) adedi.
+ */
+function bayiAdetMap(bayi, so2026, si2026) {
+  const soMap = adetByKey(so2026, bayi);
+  let soTotal = 0;
+  for (const v of soMap.values()) soTotal += v;
+  if (soTotal > 0) return soMap;
+  return adetByKey(si2026, bayi);
 }
 
-function buildAbcMap(products) {
-  const abcByRef = {};
+function buildPerBayiAbc(products, bayiler, so2026, si2026, cfg) {
+  const byBayi = {};
+  for (const bayi of bayiler) {
+    const map = bayiAdetMap(bayi, so2026, si2026);
+    byBayi[bayi] = rankAdet(products, map, cfg).abcMap;
+  }
+  // Overall: her bayinin seçili kaynağından ürün bazında toplam adet
+  const overallAdet = new Map();
+  for (const bayi of bayiler) {
+    const map = bayiAdetMap(bayi, so2026, si2026);
+    for (const p of products) {
+      const key = productKey(p);
+      if (!key) continue;
+      overallAdet.set(key, (overallAdet.get(key) || 0) + lookupAdet(map, p));
+    }
+  }
+  // overallAdet zaten productKey ile anahtarlı → doğrudan sıralanabilir
+  const overallScored = products.map((p) => ({ product: p, adet: overallAdet.get(productKey(p)) || 0 }));
+  overallScored.sort((a, b) => b.adet - a.adet);
+  const total = overallScored.reduce((s, x) => s + x.adet, 0);
+  const aTh = cfg.abcAThreshold ?? DEFAULT_CONFIG.abcAThreshold;
+  const bTh = cfg.abcBThreshold ?? DEFAULT_CONFIG.abcBThreshold;
+  const overall = {};
+  if (total <= 0) {
+    for (const p of products) {
+      const key = productKey(p);
+      if (key) overall[key] = 'C';
+    }
+  } else {
+    let cum = 0;
+    for (const item of overallScored) {
+      cum += item.adet;
+      const share = cum / total;
+      let abc = 'C';
+      if (share <= aTh) abc = 'A';
+      else if (share <= bTh) abc = 'B';
+      const key = productKey(item.product);
+      if (key) overall[key] = abc;
+    }
+  }
+  return { byBayi, overall };
+}
+
+/**
+ * Snapshot'tan (cache) bayi-bazlı + overall ABC uygular.
+ * product.abc = overall (TOTAL/geri uyum); dönüş byBayi haritaları.
+ */
+function applyCachedAbc(products, snap) {
+  const byBayi = (snap && snap.abcByBayi) || {};
+  const overall = (snap && snap.abcOverall) || {};
   for (const p of products) {
     const key = productKey(p);
-    if (key) abcByRef[key] = p.abc || 'C';
+    p.abc = (key && overall[key]) || p.abc || 'C';
   }
-  return abcByRef;
+  return { byBayi, overall };
 }
 
 /**
  * 6 ayda bir ABC yeniler; aksi halde marka snapshot'ından okur.
- * @returns {{ meta: object }}
+ * ABC bayi-bazlı ve ADET bazlı (operasyon onayı).
+ * @param {Array} catalog
+ * @param {{so2026:Array, si2026:Array}} sales
+ * @returns {{ byBayi: object, overall: object, meta: object }}
  */
-function resolveAbc(products, salesRows, cfg = {}) {
+function resolveAbc(catalog, sales = {}, cfg = {}) {
+  const so2026 = sales.so2026 || [];
+  const si2026 = sales.si2026 || [];
+  const bayiler = cfg.bayiler || ['BEYMEN', 'BOYNER', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
   const brand = cfg.brand || DEFAULT_CONFIG.brand;
   const asOfMonth = Number(cfg.asOfMonth || DEFAULT_CONFIG.asOfMonth);
-  // Çalışma takvimi: baz yıl + asOfMonth (ör. Kasım 2026)
   const asOfYear = Number(cfg.baseYear || DEFAULT_CONFIG.baseYear);
   const force = !!(cfg.forceAbcRefresh || cfg.abcForceRefresh);
   const ttl = Number(cfg.abcTtlMonths != null ? cfg.abcTtlMonths : ABC_TTL_MONTHS);
@@ -142,53 +222,72 @@ function resolveAbc(products, salesRows, cfg = {}) {
     age = monthsBetween(snap.year, snap.month, asOfYear, asOfMonth);
   }
 
-  const stillValid = !force && snap && snap.abcByRef && age >= 0 && age < ttl;
+  // Cache sadece yeni (bayi-bazlı) snapshot formatında geçerli
+  const cacheUsable = snap && snap.abcByBayi && age >= 0 && age < ttl;
+  const stillValid = !force && cacheUsable;
   if (stillValid) {
-    applyCachedAbc(products, snap.abcByRef);
+    const applied = applyCachedAbc(catalog, snap);
     const next = addMonths(snap.year, snap.month, ttl);
+    const skuCount = Object.keys(snap.abcOverall || {}).length;
     return {
+      byBayi: applied.byBayi,
+      overall: applied.overall,
       meta: {
         source: 'cached',
+        basis: 'adet',
+        scope: 'bayi',
         brand,
         computedAt: ymLabel(snap.year, snap.month),
         asOf: ymLabel(asOfYear, asOfMonth),
         ageMonths: age,
         ttlMonths: ttl,
         nextDue: ymLabel(next.year, next.month),
-        skuCount: Object.keys(snap.abcByRef).length
+        skuCount
       }
     };
   }
 
-  assignAbc(products, salesRows, cfg);
-  const abcByRef = buildAbcMap(products);
+  const { byBayi, overall } = buildPerBayiAbc(catalog, bayiler, so2026, si2026, cfg);
+  // product.abc = overall (TOTAL / geri uyum)
+  for (const p of catalog) {
+    const key = productKey(p);
+    p.abc = (key && overall[key]) || 'C';
+  }
   const snapshot = {
     brand: String(brand).toUpperCase(),
+    basis: 'adet',
+    scope: 'bayi',
     year: asOfYear,
     month: asOfMonth,
     computedAt: ymLabel(asOfYear, asOfMonth),
     savedAt: new Date().toISOString(),
     ttlMonths: ttl,
-    abcByRef
+    abcByBayi: byBayi,
+    abcOverall: overall
   };
   saveAbcSnapshot(brand, snapshot);
   const next = addMonths(asOfYear, asOfMonth, ttl);
   return {
+    byBayi,
+    overall,
     meta: {
       source: force ? 'forced' : (snap ? 'recomputed' : 'initial'),
+      basis: 'adet',
+      scope: 'bayi',
       brand,
       computedAt: snapshot.computedAt,
       asOf: ymLabel(asOfYear, asOfMonth),
       ageMonths: 0,
       ttlMonths: ttl,
       nextDue: ymLabel(next.year, next.month),
-      skuCount: Object.keys(abcByRef).length
+      skuCount: Object.keys(overall).length
     }
   };
 }
 
 module.exports = {
   assignAbc,
+  rankAdet,
   resolveAbc,
   loadAbcSnapshot,
   saveAbcSnapshot,

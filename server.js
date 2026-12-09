@@ -503,6 +503,19 @@ app.post('/api/jobs/:id/apply', async (req, res) => {
       indexes: Array.isArray(req.body.indexes) ? req.body.indexes : []
     };
 
+    // Zam revizesi (marka bazında ay/oran sonradan değişebilir)
+    if (req.body.zam && typeof req.body.zam === 'object') {
+      edits.zam = req.body.zam;
+    } else if (
+      req.body.zam1Month != null || req.body.zam1Factor != null ||
+      req.body.zam2Month != null || req.body.zam2Factor != null
+    ) {
+      edits.zam = {
+        zam1: { month: req.body.zam1Month, factor: req.body.zam1Factor },
+        zam2: { month: req.body.zam2Month, factor: req.body.zam2Factor }
+      };
+    }
+
     // Geçmiş aylara (asOfMonth ve öncesi) forecast dokunulmaz
     const asOf = Number(job.result.config && job.result.config.asOfMonth) || 0;
     if (asOf > 0 && Array.isArray(edits.forecasts)) {

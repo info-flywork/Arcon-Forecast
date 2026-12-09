@@ -187,6 +187,8 @@ function fillBayiSheet(ws, bayiName, rows, cfg) {
     const grey = isGrey(p);
     const lansman = isLansmanDurum(p);
     writeProductMeta(ws, row, p);
+    // Bayi-bazlı ABC (adet): satırın kendi bayisine ait değer
+    if (item.abc) ws.getCell(row, 13).value = item.abc;
     if (grey) styleGreyMetaRow(ws, row);
     else if (lansman) styleLansmanRow(ws, row);
     ws.getCell(row, 15).value = num(item.indexYtd);
@@ -597,12 +599,47 @@ function relabelSiparisMonthHeaders(ws) {
   }
 }
 
+/** Row 8 başlıklarından "20xx FY Toplam SO/SI" toplam kolonlarını bulur */
+function findSiparisSalesCols(ws) {
+  const cols = { so2025: null, si2025: null, so2026: null, si2026: null };
+  if (!ws) return cols;
+  const headerRow = 8;
+  const max = ws.columnCount || 0;
+  for (let c = 1; c <= max; c++) {
+    const v = ws.getCell(headerRow, c).value;
+    let txt = '';
+    if (v == null) continue;
+    if (typeof v === 'object' && v.richText) txt = v.richText.map((t) => t.text).join('');
+    else txt = String(v);
+    const norm = txt.toLocaleUpperCase('tr').replace(/[\s\n\r]+/g, '');
+    if (!norm.includes('FYTOPLAM')) continue;
+    if (norm.includes('2025') && norm.endsWith('SO')) cols.so2025 = c;
+    else if (norm.includes('2025') && norm.endsWith('SI')) cols.si2025 = c;
+    else if (norm.includes('2026') && norm.endsWith('SO')) cols.so2026 = c;
+    else if (norm.includes('2026') && norm.endsWith('SI')) cols.si2026 = c;
+  }
+  return cols;
+}
+
+/** Aylık dizi (1..12) + toplamı, toplam kolonuna göre T-12..T-1 aralığına yazar */
+function writeMonthlySeries(ws, row, totalCol, arr) {
+  if (!totalCol || !arr) return;
+  let sum = 0;
+  for (let m = 1; m <= 12; m++) {
+    const val = num(arr[m]);
+    ws.getCell(row, totalCol - 13 + m).value = val;
+    sum += val;
+  }
+  ws.getCell(row, totalCol).value = sum;
+}
+
 function fillSiparis(ws, siparis) {
   if (!ws) return;
   relabelSiparisMonthHeaders(ws);
   const refMap = buildRefRowMap(ws, 9, PRODUCT_START_ROW);
   let appendAt = nextFreeRow(ws);
   const starts = SIPARIS.monthBlockStarts || [];
+  const salesCols = findSiparisSalesCols(ws);
 
   sortAktifThenGrey(siparis || []).forEach((item) => {
     const p = item.product || {};
@@ -645,6 +682,17 @@ function fillSiparis(ws, siparis) {
       ws.getCell(row, base + 17).value = testerSip;
       ws.getCell(row, base + 18).value = siparisEuro(testerSip, testerEx);
     }
+    // Sağ bölge: ürün bazında aylık SO/SI (2025/2026, tüm bayiler toplamı)
+    const hist = item.salesHistory;
+    if (hist) {
+      const py = hist.priorYear;
+      const by = hist.baseYear;
+      writeMonthlySeries(ws, row, salesCols.so2025, hist.so && hist.so[py]);
+      writeMonthlySeries(ws, row, salesCols.si2025, hist.si && hist.si[py]);
+      writeMonthlySeries(ws, row, salesCols.so2026, hist.so && hist.so[by]);
+      writeMonthlySeries(ws, row, salesCols.si2026, hist.si && hist.si[by]);
+    }
+
     if (isGrey(p)) styleGreyMetaRow(ws, row, 20);
     else if (isLansmanDurum(p)) styleLansmanRow(ws, row, 20);
   });
