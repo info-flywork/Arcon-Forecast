@@ -154,6 +154,8 @@ function shapeSiparis(result) {
         depo: round(o.depo),
         yoldaki: round(o.yoldaki),
         siparis: round(o.siparisAdet),
+        gelen: round(o.gelen),
+        giden: round(o.giden),
         karsilama: round(o.karsilamaPct)
       };
     }

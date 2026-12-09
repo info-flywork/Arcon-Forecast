@@ -54,6 +54,7 @@
   var selloutMonth = document.getElementById('sellout-month');
   var selloutYear = document.getElementById('sellout-year');
   var selloutFile = document.getElementById('sellout-file');
+  var selloutKind = document.getElementById('sellout-kind');
   var btnSellout = document.getElementById('btn-sellout');
   var selloutStatus = document.getElementById('sellout-status');
   var summaryStrip = document.getElementById('summary-strip');
@@ -823,6 +824,11 @@
       }, 1000);
       try {
         var fd = new FormData(form);
+        // Zam oranı % olarak girilir → çarpana çevir (3 → 1.03). Motor çarpan bekler.
+        var zp1 = Number(String(fd.get('zam1Pct') || '').replace(',', '.'));
+        var zp2 = Number(String(fd.get('zam2Pct') || '').replace(',', '.'));
+        fd.set('zam1Factor', String(1 + (Number.isFinite(zp1) ? zp1 : 0) / 100));
+        fd.set('zam2Factor', String(1 + (Number.isFinite(zp2) ? zp2 : 0) / 100));
         var res = await fetch('/api/generate', { method: 'POST', body: fd });
         var payload = await res.json();
         if (!res.ok || !payload.ok) throw new Error(payload.error || 'Üretim başarısız');
@@ -903,18 +909,20 @@
         if (selloutStatus) selloutStatus.textContent = 'Önce yıllık forecast üretin';
         return;
       }
+      var kind = (selloutKind && selloutKind.value === 'SI') ? 'SI' : 'SO';
+      var kindLabel = kind === 'SI' ? 'Sell-in' : 'Sell-out';
       var file = selloutFile && selloutFile.files && selloutFile.files[0];
       if (!file) {
-        if (selloutStatus) selloutStatus.textContent = 'SELL OUT dosyası seçin';
+        if (selloutStatus) selloutStatus.textContent = kindLabel.toLocaleUpperCase('tr-TR') + ' dosyası seçin';
         return;
       }
       var fd = new FormData();
       fd.append('sellout', file);
       fd.append('month', String(selloutMonth && selloutMonth.value ? selloutMonth.value : asOfMonth()));
       fd.append('year', String(selloutYear && selloutYear.value ? selloutYear.value : ''));
-      fd.append('kind', 'SO');
+      fd.append('kind', kind);
       btnSellout.disabled = true;
-      if (selloutStatus) selloutStatus.textContent = 'Sell-out işleniyor…';
+      if (selloutStatus) selloutStatus.textContent = kindLabel + ' işleniyor…';
       try {
         var res = await fetch('/api/jobs/' + encodeURIComponent(state.jobId) + '/sellout', {
           method: 'POST',
@@ -933,7 +941,7 @@
             nf(st.usedRows) + ' satır' +
             (st.unmatchedSkuBayi ? (' · eşleşmeyen ' + nf(st.unmatchedSkuBayi)) : '');
         }
-        statusEl.textContent = 'Sell-out işlendi — Excel yenilendi';
+        statusEl.textContent = kindLabel + ' işlendi — Excel yenilendi';
         if (selloutFile) selloutFile.value = '';
       } catch (err) {
         if (selloutStatus) selloutStatus.textContent = err.message || String(err);
@@ -2217,7 +2225,10 @@
       shown++;
       body += '<tr><td class="ref">' + esc(r.ref) + '</td><td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
         vals.map(function (x) {
-          var t = 'ihtiyaç ' + nf(x.o.ihtiyac) + ' · depo ' + nf(x.o.depo) + ' · yoldaki ' + nf(x.o.yoldaki) + ' · karşılama %' + nf(x.o.karsilama);
+          var gelen = (x.o.gelen != null) ? x.o.gelen : ((x.o.depo || 0) + (x.o.yoldaki || 0) + (x.o.siparis || 0));
+          var giden = (x.o.giden != null) ? x.o.giden : x.o.ihtiyac;
+          var t = 'ihtiyaç ' + nf(x.o.ihtiyac) + ' · depo ' + nf(x.o.depo) + ' · yoldaki ' + nf(x.o.yoldaki) +
+            ' · gelen ' + nf(gelen) + ' · giden ' + nf(giden) + ' · karşılama %' + nf(x.o.karsilama);
           return '<td class="num' + (x.v ? '' : ' zero') + '" title="' + esc(t) + '">' + (x.v ? nf(x.v) : '') + '</td>';
         }).join('') +
         '<td class="num tot">' + nf(sum) + '</td></tr>';

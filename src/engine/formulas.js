@@ -164,6 +164,32 @@ function sumBayiler(values) {
   return (values || []).reduce((s, v) => s + num(v), 0);
 }
 
+/** DİĞER bayi adı mı? (tr-TR büyük harf, boşluk toleranslı) */
+function isDigerName(bayi) {
+  const u = String(bayi || '').toLocaleUpperCase('tr-TR').trim();
+  return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
+}
+
+/**
+ * İstisna: bazı markalarda DİĞER bayisinden de SO verisi alınır.
+ * cfg.digerSoBrands listesinde geçerli marka (cfg.brand) varsa DİĞER
+ * normal bayi gibi davranır (SO actual → SO forecast, SI = SO türevi).
+ * Liste boşsa (varsayılan) DİĞER her markada SI-only kalır.
+ */
+function digerTakesSo(cfg = {}) {
+  const brand = String(cfg.brand || '').toLocaleUpperCase('tr-TR').trim();
+  if (!brand) return false;
+  const list = (cfg.digerSoBrands || []).map(
+    (b) => String(b || '').toLocaleUpperCase('tr-TR').trim()
+  );
+  return list.includes(brand);
+}
+
+/** Verilen bayi + cfg için DİĞER özel davranışı uygulanmalı mı? */
+function isDigerSiOnly(bayi, cfg = {}) {
+  return isDigerName(bayi) && !digerTakesSo(cfg);
+}
+
 /** Varsayılan şablon sabitleri (BEYMEN I3, CK4, EY4) */
 const TEMPLATE_CONSTANTS = {
   soToDiscount: 0.08, // CK$4 API
@@ -191,5 +217,8 @@ module.exports = {
   siparisAdet,
   sipOzetToplam,
   sumBayiler,
+  isDigerName,
+  digerTakesSo,
+  isDigerSiOnly,
   TEMPLATE_CONSTANTS
 };

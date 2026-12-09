@@ -8,6 +8,7 @@ const {
   soToForecast,
   siToForecast,
   indexRatio,
+  isDigerSiOnly,
   TEMPLATE_CONSTANTS
 } = require('./formulas');
 
@@ -41,13 +42,9 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
   const soToSiFactor = cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor;
   const out = {};
 
-  const isDiger = (b) => {
-    const u = String(b || '').toLocaleUpperCase('tr-TR');
-    return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
-  };
-
+  // DİĞER SO-only istisnası markaya göre (cfg.digerSoBrands) uygulanır.
   for (const bayi of bayiler) {
-    const diger = isDiger(bayi);
+    const diger = isDigerSiOnly(bayi, cfg);
     const indexMap = indexes[bayi] || new Map();
     out[bayi] = catalog.map((product) => {
       const key = product.referans1 || product.barkod1;

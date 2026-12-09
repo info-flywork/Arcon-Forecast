@@ -108,6 +108,12 @@ const PRICING = {
 
 const DEFAULT_CONFIG = {
   brand: 'SISLEY',
+  /**
+   * İstisna: DİĞER bayisinden de SO verisi alınan markalar (tr-TR, büyük harf).
+   * Boş → DİĞER her markada SI-only. Örn: ['SISLEY'] dersek Sisley'de DİĞER
+   * normal bayi gibi SO alır.
+   */
+  digerSoBrands: ['SISLEY'],
   forecastYear: 2027,
   baseYear: 2026,
   priorYear: 2025,

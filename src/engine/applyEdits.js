@@ -11,6 +11,7 @@ const {
   soToForecast,
   siToForecast,
   indexRatio,
+  isDigerSiOnly,
   TEMPLATE_CONSTANTS
 } = require('./formulas');
 
@@ -71,11 +72,6 @@ function rebuildDerived(result, inputs) {
 /**
  * Forecast Index değişince satırın SO/SI unit + T/O forecast’lerini yeniden hesaplar.
  */
-function isDigerName(bayi) {
-  const u = String(bayi || '').toLocaleUpperCase('tr');
-  return u === 'DİĞER' || u === 'DIGER' || u === 'OTHER';
-}
-
 function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}, opts = {}) {
   const product = row.product || {};
   const key = productKey(product);
@@ -181,7 +177,7 @@ function applyEdits(job, edits = {}) {
     for (const bayi of targets) {
       const row = findBayiRow(result.bayiForecasts, bayi, ix.ref);
       if (!row) continue;
-      const opts = { diger: isDigerName(bayi) };
+      const opts = { diger: isDigerSiOnly(bayi, cfg) };
       if (raw == null || raw === '') {
         // Index silindi → Forecast Index boş, forecast 0
         row.indexOverride = null;
@@ -251,7 +247,7 @@ function applyEdits(job, edits = {}) {
     result.pricesByRef = newPrices;
     // Fiyat değişti → her satırın cirolarını (ve index varsa adetlerini) yeniden hesapla
     for (const bayi of Object.keys(result.bayiForecasts || {})) {
-      const opts = { diger: isDigerName(bayi) };
+      const opts = { diger: isDigerSiOnly(bayi, cfg) };
       for (const row of result.bayiForecasts[bayi]) {
         const idx = row.indexOverride != null ? Number(row.indexOverride) : 0;
         recalculateRowFromIndex(row, idx, newPrices, cfg, opts);

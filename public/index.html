@@ -97,7 +97,7 @@
                   </button>
                   <div class="multi-panel" id="zam1-panel" hidden role="listbox"></div>
                 </div>
-                <label>1. Zam oranı <input name="zam1Factor" type="number" step="0.01" value="1.03" /></label>
+                <label>1. Zam oranı (%) <input name="zam1Pct" type="number" step="0.1" value="3" title="Yüzde olarak girin: 3 = %3" /></label>
                 <div class="field multi-dd" id="zam2-multi">
                   <span class="field-label">2. Zam ayı</span>
                   <button type="button" class="multi-trigger" id="zam2-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -105,7 +105,7 @@
                   </button>
                   <div class="multi-panel" id="zam2-panel" hidden role="listbox"></div>
                 </div>
-                <label>2. Zam oranı <input name="zam2Factor" type="number" step="0.01" value="1.03" /></label>
+                <label>2. Zam oranı (%) <input name="zam2Pct" type="number" step="0.1" value="3" title="Yüzde olarak girin: 3 = %3" /></label>
               </div>
             </section>
 
@@ -149,6 +149,13 @@
                 <label class="sellout-field">
                   <span class="sellout-label">Yıl</span>
                   <input id="sellout-year" type="number" min="2020" max="2040" step="1" />
+                </label>
+                <label class="sellout-field">
+                  <span class="sellout-label">Tür</span>
+                  <select id="sellout-kind">
+                    <option value="SO" selected>Sell-out (SO)</option>
+                    <option value="SI">Sell-in (SI)</option>
+                  </select>
                 </label>
                 <label class="sellout-field grow">
                   <span class="sellout-label">Dosya</span>
