@@ -7,6 +7,8 @@ const { DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const ABC_TTL_MONTHS = 6;
 
 function paretoDir() {
+  // Test (smoke) gerçek marka kaydını ezmesin diye klasör ortam değişkeniyle değiştirilebilir
+  if (process.env.ARCON_PARETO_DIR) return process.env.ARCON_PARETO_DIR;
   return path.join(__dirname, '..', '..', 'data', 'pareto');
 }
 
@@ -54,20 +56,44 @@ function productKey(p) {
 }
 
 /**
- * Satış satırlarından bayiye göre ADET haritası.
- * Her satırın adedi, satırın referans ve barkod anahtarlarına yazılır
+ * Pareto CİRO bazlı: ürün anahtarı → 2026 birim fiyatı (PSF, yoksa WHS).
+ */
+function buildPriceMap(products = []) {
+  const map = new Map();
+  for (const p of products) {
+    const price = Number(p.psf2026) > 0 ? Number(p.psf2026) : (Number(p.whs2026) > 0 ? Number(p.whs2026) : 0);
+    if (!price) continue;
+    for (const k of [p.referans1, p.barkod1, p.referans2, p.barkod2]) {
+      if (k && !map.has(String(k).trim())) map.set(String(k).trim(), price);
+    }
+  }
+  return map;
+}
+
+/**
+ * Satış satırlarından bayiye göre değer haritası.
+ * priceMap verilirse CİRO: satırın ciro alanı doluysa o, değilse adet × 2026 fiyat.
+ * priceMap yoksa ADET. Değer satırın referans ve barkod anahtarlarına yazılır
  * (okuma tek anahtardan yapıldığı için mükerrer sayım olmaz).
  * @param {Array} salesRows
  * @param {string|null} bayi null → tüm bayiler (overall)
+ * @param {Map|null} priceMap
  */
-function adetByKey(salesRows = [], bayi = null) {
+function adetByKey(salesRows = [], bayi = null, priceMap = null) {
   const map = new Map();
   const wantBayi = bayi == null ? null : String(bayi).toUpperCase();
   for (const s of salesRows) {
     if (wantBayi != null && String(s.bayi).toUpperCase() !== wantBayi) continue;
     const keys = [s.referans, s.barkod].filter(Boolean);
-    const adet = s.adet || 0;
-    for (const k of keys) map.set(k, (map.get(k) || 0) + adet);
+    let v = s.adet || 0;
+    if (priceMap) {
+      if (Number(s.ciro) > 0) v = Number(s.ciro);
+      else {
+        const price = priceMap.get(String(s.referans || '').trim()) || priceMap.get(String(s.barkod || '').trim()) || 0;
+        v = (s.adet || 0) * price;
+      }
+    }
+    for (const k of keys) map.set(k, (map.get(k) || 0) + v);
   }
   return map;
 }
@@ -83,7 +109,7 @@ function lookupAdet(adetMap, p) {
 }
 
 /**
- * ADET bazlı Pareto ABC sıralaması.
+ * Pareto ABC sıralaması (verilen değere göre: ciro ya da adet).
  * A: kümülatif <= %80, B: <= %95, C: kalan.
  * @returns {{ abcMap: Object, total: number }} abcMap: productKey → 'A'|'B'|'C'
  */
@@ -131,27 +157,31 @@ function assignAbc(products, salesRows = [], cfg = {}) {
 }
 
 /**
- * Bayinin ABC satış kaynağını seçer:
- * ana bayiler sahadaki sell-out (SO) adedi; SO yoksa (ör. DİĞER) sell-in (SI) adedi.
+ * Pareto kaynağı: yalnızca SELL-OUT (SO) cirosu. SI kullanılmaz.
+ * SO verisi olmayan bayi (ör. DİĞER) kendi ABC'si yerine genel SO ABC'sini alır.
  */
-function bayiAdetMap(bayi, so2026, si2026) {
-  const soMap = adetByKey(so2026, bayi);
+function bayiSoMap(bayi, so2026, priceMap = null) {
+  const soMap = adetByKey(so2026, bayi, priceMap);
   let soTotal = 0;
   for (const v of soMap.values()) soTotal += v;
-  if (soTotal > 0) return soMap;
-  return adetByKey(si2026, bayi);
+  return soTotal > 0 ? soMap : null;
 }
 
 function buildPerBayiAbc(products, bayiler, so2026, si2026, cfg) {
   const byBayi = {};
+  // Pareto SO CİRO bazlı (sell-out adedi × 2026 PSF)
+  const priceMap = buildPriceMap(products);
+  const noSo = [];
   for (const bayi of bayiler) {
-    const map = bayiAdetMap(bayi, so2026, si2026);
-    byBayi[bayi] = rankAdet(products, map, cfg).abcMap;
+    const map = bayiSoMap(bayi, so2026, priceMap);
+    if (map) byBayi[bayi] = rankAdet(products, map, cfg).abcMap;
+    else noSo.push(bayi);
   }
-  // Overall: her bayinin seçili kaynağından ürün bazında toplam adet
+  // Overall: bütün bayilerin SO cirosu toplamı
   const overallAdet = new Map();
   for (const bayi of bayiler) {
-    const map = bayiAdetMap(bayi, so2026, si2026);
+    const map = bayiSoMap(bayi, so2026, priceMap);
+    if (!map) continue;
     for (const p of products) {
       const key = productKey(p);
       if (!key) continue;
@@ -182,6 +212,7 @@ function buildPerBayiAbc(products, bayiler, so2026, si2026, cfg) {
       if (key) overall[key] = abc;
     }
   }
+  for (const bayi of noSo) byBayi[bayi] = { ...overall };
   return { byBayi, overall };
 }
 
@@ -201,7 +232,7 @@ function applyCachedAbc(products, snap) {
 
 /**
  * 6 ayda bir ABC yeniler; aksi halde marka snapshot'ından okur.
- * ABC bayi-bazlı ve ADET bazlı (operasyon onayı).
+ * ABC bayi-bazlı ve SO CİRO bazlı (sell-out adedi × 2026 PSF; satırda ciro varsa o). SI kullanılmaz.
  * @param {Array} catalog
  * @param {{so2026:Array, si2026:Array}} sales
  * @returns {{ byBayi: object, overall: object, meta: object }}
@@ -223,7 +254,8 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
   }
 
   // Cache sadece yeni (bayi-bazlı) snapshot formatında geçerli
-  const cacheUsable = snap && snap.abcByBayi && age >= 0 && age < ttl;
+  // Eski ADET bazlı snapshot geçersiz → ciroya göre yeniden hesaplanır
+  const cacheUsable = snap && snap.abcByBayi && snap.basis === 'so-ciro' && age >= 0 && age < ttl;
   const stillValid = !force && cacheUsable;
   if (stillValid) {
     const applied = applyCachedAbc(catalog, snap);
@@ -234,7 +266,7 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
       overall: applied.overall,
       meta: {
         source: 'cached',
-        basis: 'adet',
+        basis: 'so-ciro',
         scope: 'bayi',
         brand,
         computedAt: ymLabel(snap.year, snap.month),
@@ -255,7 +287,7 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
   }
   const snapshot = {
     brand: String(brand).toUpperCase(),
-    basis: 'adet',
+    basis: 'so-ciro',
     scope: 'bayi',
     year: asOfYear,
     month: asOfMonth,
@@ -272,7 +304,7 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
     overall,
     meta: {
       source: force ? 'forced' : (snap ? 'recomputed' : 'initial'),
-      basis: 'adet',
+      basis: 'so-ciro',
       scope: 'bayi',
       brand,
       computedAt: snapshot.computedAt,
@@ -285,7 +317,22 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
   };
 }
 
+/**
+ * Dönemsel ABC (genel, ciro bazlı): base yılın verilen ay aralığındaki satışlarından.
+ * Snapshot'a yazmaz; SİPARİŞ ekranındaki ABC (Ocak–Haziran) / (Temmuz–Aralık) kolonları.
+ */
+function computePeriodAbc(catalog, sales = {}, cfg = {}, fromMonth = 1, toMonth = 6) {
+  const year = Number(cfg.baseYear || DEFAULT_CONFIG.baseYear);
+  const inRange = (r) => Number(r.yil) === year && Number(r.aySira) >= fromMonth && Number(r.aySira) <= toMonth;
+  const so = (sales.so2026 || []).filter(inRange);
+  const si = (sales.si2026 || []).filter(inRange);
+  if (!so.length && !si.length) return {};
+  const bayiler = cfg.bayiler || ['BEYMEN', 'SEPHORA', 'SEVİL', 'COMMUNITE', 'DİĞER'];
+  return buildPerBayiAbc(catalog, bayiler, so, si, cfg).overall;
+}
+
 module.exports = {
+  computePeriodAbc,
   assignAbc,
   rankAdet,
   resolveAbc,

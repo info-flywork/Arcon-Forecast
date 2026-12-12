@@ -7,18 +7,23 @@ const express = require('express');
 const multer = require('multer');
 const { parseAllInputs } = require('./src/parsers/inputs');
 const { runForecastEngine } = require('./src/engine');
-const { applyEdits, applySellOutUpload } = require('./src/engine/applyEdits');
+const { applyEdits, applySellOutUpload, refreshLansmanPricing, applyYdKarsilama } = require('./src/engine/applyEdits');
+const { mapYdKarsilama } = require('./src/parsers/inputs');
 const { writeForecastWorkbook } = require('./src/excel/writeWorkbook');
 const { shapeForecast, shapeSheet } = require('./src/api/shape');
 const { loadTable, mapSales } = require('./src/parsers/inputs');
 const { createJobStore } = require('./src/store/jobStore');
 const { createWorkspaceStore, BRANDS } = require('./src/store/workspaceStore');
 const { workbookSheetToHtml, resolveDownloadPath } = require('./src/excel/sheetToHtml');
+const { primeSiparisTemplateMeta } = require('./src/excel/siparisTemplateMeta');
 
 const app = express();
 const PORT = 3090;
 
-const jobs = createJobStore({ ttlMs: 400 * 24 * 60 * 60 * 1000 }); // ~13 ay
+const jobs = createJobStore({
+  ttlMs: 400 * 24 * 60 * 60 * 1000, // ~13 ay
+  onLoad: refreshLansmanPricing // eski kayıtta lansman fiyatlarını güncel kurala getir
+});
 const workspaces = createWorkspaceStore();
 const bootJobs = jobs.loadAll();
 
@@ -72,6 +77,22 @@ function sealMonthSnapshot(ws, month, liveJob) {
   return snapshotId;
 }
 
+/** Baz yıl verisinin son dolu ayı (Index etiketi: "Oca–Eki 2026 vs 2025"). */
+function lastActualMonth(result) {
+  let last = 0;
+  for (const rows of Object.values(result.bayiForecasts || {})) {
+    for (const r of rows) {
+      const ms = r.months || {};
+      for (let m = 12; m > last; m--) {
+        const x = ms[m];
+        if (x && ((x.soActual || 0) > 0 || (x.siActual || 0) > 0)) { last = m; break; }
+      }
+    }
+    if (last === 12) break;
+  }
+  return last || null;
+}
+
 function summaryFromResult(result, brand, bayiler, workMonths) {
   const cfg = result.config || {};
   const sc = result.stockCheck || {};
@@ -82,6 +103,7 @@ function summaryFromResult(result, brand, bayiler, workMonths) {
     workMonths,
     asOfMonth: cfg.asOfMonth,
     ytdEndMonth: cfg.ytdEndMonth,
+    ytdDataEndMonth: Math.min(cfg.ytdEndMonth || 12, lastActualMonth(result) || 12),
     zam1Month: Number((cfg.zam1 && cfg.zam1.month) || 2),
     zam2Month: Number((cfg.zam2 && cfg.zam2.month) || 7),
     zam1Factor: Number((cfg.zam1 && cfg.zam1.factor) || 1.03),
@@ -374,12 +396,18 @@ app.post(
   }
 );
 
-async function respondJobWorkbook(res, jobId, job, extra = {}) {
+async function respondJobWorkbook(res, jobId, job, extra = {}, opts = {}) {
   const brand = (job.result.config && job.result.config.brand) || 'MARKA';
-  const outName = `forecast-${brand}-${Date.now()}.xlsx`;
-  const outPath = path.join(outputDir, outName);
-  await writeForecastWorkbook(job.result, outPath);
-  const downloadUrl = `/api/download/${outName}`;
+  let downloadUrl;
+  if (opts.deferWorkbook) {
+    // Excel üretimi ~25 sn sürer; hızlı düzenlemelerde atla, indirirken üret
+    downloadUrl = `/api/jobs/${encodeURIComponent(jobId)}/excel`;
+  } else {
+    const outName = `forecast-${brand}-${Date.now()}.xlsx`;
+    const outPath = path.join(outputDir, outName);
+    await writeForecastWorkbook(job.result, outPath);
+    downloadUrl = `/api/download/${outName}`;
+  }
   const prev = jobs.get(jobId) || job;
   savePermanentJob(jobId, {
     result: job.result,
@@ -500,7 +528,12 @@ app.post('/api/jobs/:id/apply', async (req, res) => {
       actuals: Array.isArray(req.body.actuals) ? req.body.actuals : [],
       forecasts: Array.isArray(req.body.forecasts) ? req.body.forecasts : [],
       lansman: Array.isArray(req.body.lansman) ? req.body.lansman : [],
-      indexes: Array.isArray(req.body.indexes) ? req.body.indexes : []
+      indexes: Array.isArray(req.body.indexes) ? req.body.indexes : [],
+      lansmanPrices: Array.isArray(req.body.lansmanPrices) ? req.body.lansmanPrices : [],
+      lansmanMins: Array.isArray(req.body.lansmanMins) ? req.body.lansmanMins : [],
+      lansmanSi: Array.isArray(req.body.lansmanSi) ? req.body.lansmanSi : [],
+      lansmanRatios: Array.isArray(req.body.lansmanRatios) ? req.body.lansmanRatios : [],
+      lansmanReplenishRatio: req.body.lansmanReplenishRatio != null ? req.body.lansmanReplenishRatio : null
     };
 
     // Zam revizesi (marka bazında ay/oran sonradan değişebilir)
@@ -526,7 +559,13 @@ app.post('/api/jobs/:id/apply', async (req, res) => {
     }
 
     applyEdits(job, edits);
-    await respondJobWorkbook(res, req.params.id, job);
+    // Sadece lansman fiyatı / min adet / tarih → anlık kayıt; Excel indirme anında üretilir
+    const onlyLansmanPrices =
+      (edits.lansmanPrices.length > 0 || edits.lansmanMins.length > 0 || edits.lansman.length > 0 ||
+        edits.lansmanSi.length > 0 || edits.lansmanRatios.length > 0 || edits.lansmanReplenishRatio != null) &&
+      !edits.actuals.length && !edits.forecasts.length &&
+      !edits.indexes.length && !edits.zam;
+    await respondJobWorkbook(res, req.params.id, job, {}, { deferWorkbook: onlyLansmanPrices });
   } catch (err) {
     console.error(err);
     res.status(500).json({ ok: false, error: err.message || String(err) });
@@ -605,12 +644,62 @@ app.post(
   }
 );
 
+// SİPARİŞ — YD Karşılama dosyası: yurt dışının siparişe karşılık gönderebileceği adet
+app.post('/api/jobs/:id/yd', upload.fields([{ name: 'yd', maxCount: 1 }]), async (req, res) => {
+  try {
+    pruneJobs();
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).json({ ok: false, error: 'Oturum bulunamadı. Lütfen Excel’i yeniden üretin.' });
+    if (job.readOnly) return res.status(403).json({ ok: false, error: 'Geçmiş ay dondurulmuş. Canlı çalışmayı açın.' });
+    const file = req.files && req.files.yd && req.files.yd[0];
+    if (!file) return res.status(400).json({ ok: false, error: 'YD Karşılama dosyası yükleyin (.xlsx / .csv)' });
+    const month = Number(req.body.month);
+    const rows = mapYdKarsilama(await loadTable(file.path));
+    if (!rows.length) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Dosyada satır okunamadı. Referans (ya da barkod) ve karşılanan adet kolonlarını kontrol edin.'
+      });
+    }
+    if (!(month >= 1 && month <= 12) && !rows.some((r) => r.ay)) {
+      return res.status(400).json({ ok: false, error: 'Sipariş ayını seçin.' });
+    }
+    const yd = applyYdKarsilama(job, { rows, month });
+    if (!yd.matched) {
+      return res.status(400).json({ ok: false, error: 'Dosyadaki hiçbir ürün katalogla eşleşmedi.', yd });
+    }
+    await respondJobWorkbook(res, req.params.id, job, { yd }, { deferWorkbook: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: err.message || String(err) });
+  }
+});
+
+// Güncel çalışmanın Excel'ini o an üretip indirir (ertelenmiş üretim)
+app.get('/api/jobs/:id/excel', async (req, res) => {
+  try {
+    const job = jobs.get(req.params.id);
+    if (!job) return res.status(404).send('Oturum bulunamadı');
+    const brand = (job.result.config && job.result.config.brand) || 'MARKA';
+    const outName = `forecast-${brand}-${Date.now()}.xlsx`;
+    const outPath = path.join(outputDir, outName);
+    await writeForecastWorkbook(job.result, outPath);
+    if (!job.readOnly) jobs.touch(req.params.id, { lastDownloadUrl: `/api/download/${outName}` });
+    res.download(outPath, outName);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send(err.message || String(err));
+  }
+});
+
 app.get('/api/download/:name', (req, res) => {
   const name = path.basename(req.params.name);
   const filePath = path.join(outputDir, name);
   if (!fs.existsSync(filePath)) return res.status(404).send('Dosya yok');
   res.download(filePath, name);
 });
+
+primeSiparisTemplateMeta();
 
 app.listen(PORT, () => {
   console.log(`Arcon Forecast Engine http://localhost:${PORT}`);

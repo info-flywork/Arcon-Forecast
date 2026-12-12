@@ -43,6 +43,9 @@ function createJobStore(opts = {}) {
         try { fs.unlinkSync(file); } catch (_e) { /* ignore */ }
         return null;
       }
+      if (typeof opts.onLoad === 'function') {
+        try { opts.onLoad(job); } catch (e) { console.error('job onLoad', id, e.message); }
+      }
       return job;
     } catch (_e) {
       return null;

@@ -36,6 +36,17 @@
     try { return new URLSearchParams(location.search || ''); }
     catch (_e) { return new URLSearchParams(); }
   }
+  // Yenilemede aynı sheet'te kal: açık sheet URL'de (?sheet=) tutulur
+  var initialSheet = queryParams().get('sheet') || '';
+  function syncSheetToUrl() {
+    try {
+      var q = queryParams();
+      if (state.tab && state.tab !== 'ÖZET') q.set('sheet', state.tab);
+      else q.delete('sheet');
+      var qs = q.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    } catch (_e) { /* ignore */ }
+  }
   function jobFromQuery() {
     var q = queryParams();
     return q.get('job') || q.get('jobId') || '';
@@ -148,7 +159,15 @@
     else if (payload.month != null) state.viewMonth = Number(payload.month);
     state.loadedSheets = {};
     state.sheetHtml = {};
-    if (!opts.keepTab) state.tab = 'ÖZET';
+    if (!opts.keepTab) {
+      // İlk açılışta URL'deki sheet'e dön (yenileme), sonrasında ÖZET
+      var want = initialSheet;
+      initialSheet = '';
+      var valid = false;
+      try { valid = !!want && tabList().indexOf(want) >= 0; } catch (_e) { valid = false; }
+      state.tab = valid ? want : 'ÖZET';
+      syncSheetToUrl();
+    }
     if (payload.downloadUrl && downloadEl) {
       downloadEl.href = payload.downloadUrl;
       downloadEl.setAttribute('download', '');
@@ -354,6 +373,7 @@
       if (navForecast) navForecast.classList.toggle('active', view === 'forecast');
       var qs = '/?year=' + hubState.year + '&brand=' + encodeURIComponent(hubState.brand) + '&view=' + encodeURIComponent(view);
       if (view === 'forecast' && state.jobId) qs += '&job=' + encodeURIComponent(state.jobId);
+      if (view === 'forecast' && state.tab && state.tab !== 'ÖZET') qs += '&sheet=' + encodeURIComponent(state.tab);
       history.replaceState(null, '', qs);
     }
     window.__erpShowView = showView;
@@ -498,6 +518,7 @@
         if (!b) return;
         if (state.editing) flushDomEditsToDraft();
         state.tab = b.getAttribute('data-tab');
+        syncSheetToUrl();
         renderTabs();
         render();
       });
@@ -1062,7 +1083,7 @@
   function recalcBayiRowLocal(row, indexVal, bayi) {
     if (!row) return;
     var diger = isDigerName(bayi);
-    var ytdEnd = Number((state.summary && state.summary.ytdEndMonth) || 12);
+    var ytdEnd = Number((state.summary && (state.summary.ytdDataEndMonth || state.summary.ytdEndMonth)) || 12);
     var durum = String(row.durum || '').trim().toLocaleUpperCase('tr-TR');
     var isAktif = durum === 'AKTİF' || durum === 'AKTIF';
     var isL = durum === 'L' || durum === 'LANSMAN' || !!row.lansman;
@@ -1431,6 +1452,7 @@
       if (!b) return;
       if (state.editing) flushDomEditsToDraft();
       state.tab = b.getAttribute('data-tab');
+      syncSheetToUrl();
       renderTabs();
       render();
     });
@@ -1490,7 +1512,7 @@
     if (!state.data.bayiForecasts) state.data.bayiForecasts = {};
     if (tab === 'LANSMAN' && body.lansman) state.data.lansman = body.lansman;
     else if (tab === 'SRP,WHS' && body.pricing) state.data.pricing = body.pricing;
-    else if (tab === 'SİPARİŞ' && body.siparis) state.data.siparis = body.siparis;
+    else if (tab === 'SİPARİŞ' && body.siparis) { state.data.siparis = body.siparis; state.data.siparisMeta = body.siparisMeta || null; }
     else if (tab === 'SİP. ÖZET' && body.sipOzet) state.data.sipOzet = body.sipOzet;
     else if (body.rows) state.data.bayiForecasts[tab] = body.rows;
     state.loadedSheets[tab] = true;
@@ -1575,6 +1597,28 @@
   }
 
   // ---- bayi / TOTAL: SO UNIT → SO T/O → SI UNIT → SI T/O (şablon sırası) ----
+  // Excel'deki dondurma: tablonun ilk n kolonu yatay kaydırmada sabit kalır.
+  // Genişlikler ilk veri satırından ölçülür; grup satırlarında etiket sabitlenir.
+  function freezeLeftColumns(table, n, rowSel) {
+    if (!table) return;
+    var ref = table.querySelector('tbody ' + (rowSel || 'tr.bayi-row'));
+    if (!ref || ref.children.length < n) return;
+    var lefts = [];
+    var x = 0;
+    for (var i = 0; i < n; i++) { lefts.push(x); x += ref.children[i].getBoundingClientRect().width; }
+    var rows = [table.querySelector('thead tr')].concat([].slice.call(table.querySelectorAll('tbody tr')));
+    rows.forEach(function (tr) {
+      if (!tr || tr.children.length < n) return;
+      for (var c = 0; c < n; c++) {
+        var cell = tr.children[c];
+        if (cell.colSpan > 1) return;
+        cell.classList.add('frz');
+        if (c === n - 1) cell.classList.add('frz-last');
+        cell.style.left = lefts[c] + 'px';
+      }
+    });
+  }
+
   function renderBayi(bayi) {
     var rows = (state.data.bayiForecasts[bayi] || []);
     var fy = (state.summary && state.summary.donem)
@@ -1583,7 +1627,7 @@
     var by = fy - 1;
     var prior = by - 1;
     var asOf = asOfMonth();
-    var ytdEnd = Number((state.summary && state.summary.ytdEndMonth) || 12);
+    var ytdEnd = Number((state.summary && (state.summary.ytdDataEndMonth || state.summary.ytdEndMonth)) || 12);
     var ytdRange = 'Oca–' + AYLAR[Math.max(0, ytdEnd - 1)].slice(0, 3) + ' ' + by + ' vs ' + prior;
     var shown = 0;
     var body = '';
@@ -1669,7 +1713,7 @@
       var line = String(r.commLine || r.hier || 'DİĞER').trim() || 'DİĞER';
       if (!r.grey && line !== lastLine) {
         lastLine = line;
-        body += '<tr class="bayi-group"><td colspan="' + totalCols + '">' + esc(line) + '</td></tr>';
+        body += '<tr class="bayi-group"><td colspan="' + totalCols + '"><span class="frz-label">' + esc(line) + '</span></td></tr>';
       }
 
       shown++;
@@ -1708,7 +1752,7 @@
         '<td class="bayi-durum">' + esc(r.durum || '') + '</td>' +
         '<td class="bayi-meta">' + esc(r.lansmanTarihi || '') + '</td>' +
         '<td class="bayi-meta">' + esc(r.aks || '') + '</td>' +
-        '<td class="bayi-meta">' + esc(r.commLine || '') + '</td>' +
+        '<td class="bayi-meta bayi-comm" title="' + esc(r.commLine || '') + '">' + esc(r.commLine || '') + '</td>' +
         '<td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
         '<td class="bayi-meta">' + esc(r.cinsiyet || '') + '</td>' +
         '<td class="bayi-meta">' + esc(r.barkod1 || '') + '</td>' +
@@ -1773,6 +1817,8 @@
       '</table></div>';
 
     gridEl.innerHTML = header + table;
+    // DURUM → ÜRÜN sabit (5 kolon), gerisi sağa kayar
+    freezeLeftColumns(gridEl.querySelector('table.bayi-sheet'), 5);
     if (state._indexFocus && state._indexFocus.bayi === bayi) {
       var focus = state._indexFocus;
       var focusInp = gridEl.querySelector(
@@ -1855,13 +1901,25 @@
       var rowCls = 'srp-row' + (r.grey ? ' grey-sku' : '') + (isLansman && !r.grey ? ' srp-lansman' : '');
       var psfCells = '';
       var whsCells = '';
+      // Lansman: fiyat belli değil → lansman ayına ilk fiyat manuel girilir,
+      // sonraki aylar aynı fiyat (zam ayında zam oranıyla çarpılır).
+      var lStart = (!r.grey && r.lansmanStart) ? Number(r.lansmanStart) : 0;
       for (var m = 1; m <= 12; m++) {
         var pv = (r.psf && r.psf[m]) || 0;
         var wv = (r.whs && r.whs[m]) || 0;
-        psfCells += '<td class="num srp-psf' + monthCls(m) + '">' + (pv ? money(pv) : '') + '</td>';
-        whsCells += '<td class="num srp-whs' + monthCls(m) + '">' + (wv ? money(wv) : '') + '</td>';
+        if (m === lStart) {
+          psfCells += '<td class="num srp-psf srp-lp-cell' + monthCls(m) + '">' +
+            '<input class="srp-lp" data-lp="psf" data-ref="' + esc(r.ref) + '" data-start="' + lStart + '" data-base="' + (r.psf2026 || 0) + '" type="number" min="0" step="0.01"' +
+            ' value="' + (r.lansmanPsf || '') + '" placeholder="' + (pv ? money(pv) : 'PSF') + '" title="Lansman ilk PSF (manuel)"></td>';
+          whsCells += '<td class="num srp-whs srp-lp-cell' + monthCls(m) + '">' +
+            '<input class="srp-lp" data-lp="whs" data-ref="' + esc(r.ref) + '" data-start="' + lStart + '" data-base="' + (r.whs2026 || 0) + '" type="number" min="0" step="0.01"' +
+            ' value="' + (r.lansmanWhs || '') + '" placeholder="' + (wv ? money(wv) : 'WHS') + '" title="Lansman ilk WHS (manuel)"></td>';
+          continue;
+        }
+        psfCells += '<td class="num srp-psf' + monthCls(m) + '" data-psf-m="' + m + '">' + (pv ? money(pv) : '') + '</td>';
+        whsCells += '<td class="num srp-whs' + monthCls(m) + '" data-whs-m="' + m + '">' + (wv ? money(wv) : '') + '</td>';
       }
-      body += '<tr class="' + rowCls + '">' +
+      body += '<tr class="' + rowCls + '" data-srp-ref="' + esc(r.ref) + '">' +
         '<td class="srp-durum">' + esc(r.durum || (r.grey ? 'DELİST' : 'AKTİF')) + '</td>' +
         '<td class="srp-meta">' + esc(r.lansmanTarihi || '') + '</td>' +
         '<td class="srp-meta">' + esc(r.aks || '') + '</td>' +
@@ -1874,9 +1932,9 @@
         psfCells +
         '<td class="num srp-base srp-whs">' + money(r.whs2026) + '</td>' +
         whsCells +
-        '<td class="num srp-tsf">' + money(r.tsf) + '</td>' +
-        '<td class="num srp-tsf">' + money(r.psfKdvSiz) + '</td>' +
-        '<td class="num srp-tsf">' + money(r.psfKdvDahil) + '</td>' +
+        '<td class="num srp-tsf" data-tsf="tsf">' + money(r.tsf) + '</td>' +
+        '<td class="num srp-tsf" data-tsf="kdvsiz">' + money(r.psfKdvSiz) + '</td>' +
+        '<td class="num srp-tsf" data-tsf="psf">' + money(r.psfKdvDahil) + '</td>' +
         '</tr>';
     });
 
@@ -1905,6 +1963,7 @@
         '<label>2. zam <select data-zam="m2">' + monthOpts(zam2) + '</select> ' +
           '<input data-zam="p2" type="number" step="0.1" value="' + pctOf(zam2Factor) + '" style="width:58px">%</label>' +
         '<button type="button" data-zam-apply class="btn">Uygula</button>' +
+        '<button type="button" data-lp-apply class="btn" title="Lansman ürünlerinde lansman ayına girilen ilk PSF/WHS">Lansman fiyatlarını kaydet</button>' +
       '</div>';
 
     var chrome =
@@ -1944,10 +2003,153 @@
 
     gridEl.innerHTML = chrome + table;
     wireSrpZamEditor();
+    wireSrpLansmanPrices({ m1: zam1, f1: zam1Factor, m2: zam2, f2: zam2Factor, money: money });
     if (rowCountEl) {
       rowCountEl.textContent = nf(shown) + ' / ' + nf(rows.length) +
         ' ürün · SRP,WHS · zam: ' + SRP_AY[zam1 - 1] + ' ' + zamFactorLabel(zam1Factor) +
         ', ' + SRP_AY[zam2 - 1] + ' ' + zamFactorLabel(zam2Factor);
+    }
+  }
+
+  // Lansman ilk fiyatı (manuel): Excel gibi yazarken sonraki aylar anında hesaplanır
+  // (önceki ay × zam, sadece zam aylarında), kayıt arka planda yapılır.
+  var srpLpQueue = {};
+  var srpLpSaving = false;
+  var srpLpTimer = null;
+
+  function srpChain(start, base, zam) {
+    var out = {};
+    for (var m = 1; m <= 12; m++) {
+      if (!start || m < start || !base) { out[m] = 0; continue; }
+      if (m === start) { out[m] = base; continue; }
+      var v = out[m - 1];
+      if (m === Number(zam.m1)) v = Math.round(v * Number(zam.f1 || 1));
+      else if (m === Number(zam.m2)) v = Math.round(v * Number(zam.f2 || 1));
+      out[m] = v;
+    }
+    return out;
+  }
+
+  function srpLpFlush() {
+    if (srpLpSaving) return;
+    var list = Object.keys(srpLpQueue).map(function (k) { return srpLpQueue[k]; });
+    if (!list.length) return;
+    srpLpQueue = {};
+    srpLpSaving = true;
+    var jobId = state.jobId;
+    list.forEach(function (x) {
+      var tr = gridEl && gridEl.querySelector('tr[data-srp-ref="' + CSS.escape(x.ref) + '"]');
+      if (tr) tr.classList.add('srp-row-saving');
+    });
+    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lansmanPrices: list })
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Lansman fiyatı kaydedilemedi');
+        if (state.jobId !== jobId) return;
+        if (res.body.summary) state.summary = res.body.summary;
+        if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+        // Diğer sayfalar (bayi, LANSMAN, ÖZET) yeni fiyatla tekrar yüklensin
+        state.data.lansman = null;
+        state.loadedSheets = {};
+        if (state.data && state.data.bayiForecasts) state.data.bayiForecasts = {};
+        if (res.body.data && res.body.data.ozet) state.data.ozet = res.body.data.ozet;
+        // Ekrandaki SRP verisini sessizce güncelle (yeniden çizmeden; odak kaybolmasın)
+        return fetch('/api/jobs/' + encodeURIComponent(jobId) + '/sheet/' + encodeURIComponent('SRP,WHS'))
+          .then(function (r) { return r.json(); })
+          .then(function (b) {
+            if (b && b.pricing) {
+              state.data.pricing = b.pricing;
+              state.loadedSheets['SRP,WHS'] = true;
+            }
+          });
+      })
+      .catch(function (e) {
+        if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = e.message; }
+      })
+      .then(function () {
+        srpLpSaving = false;
+        list.forEach(function (x) {
+          var tr = gridEl && gridEl.querySelector('tr[data-srp-ref="' + CSS.escape(x.ref) + '"]');
+          if (tr) tr.classList.remove('srp-row-saving');
+        });
+        if (Object.keys(srpLpQueue).length) srpLpFlush();
+      });
+  }
+
+  function wireSrpLansmanPrices(zam) {
+    if (!gridEl) return;
+    var btn = gridEl.querySelector('[data-lp-apply]');
+    var kdv = 1.2;
+    var tsfDiv = 1.4;
+
+    function rowValues(tr, ref) {
+      var e = { ref: ref, psf: '', whs: '' };
+      tr.querySelectorAll('input.srp-lp').forEach(function (i) {
+        e[i.getAttribute('data-lp')] = String(i.value || '').replace(',', '.');
+      });
+      return e;
+    }
+
+    function recalcRow(tr) {
+      ['psf', 'whs'].forEach(function (kind) {
+        var inp = tr.querySelector('input.srp-lp[data-lp="' + kind + '"]');
+        if (!inp) return;
+        var start = Number(inp.getAttribute('data-start')) || 0;
+        var typed = Number(String(inp.value || '').replace(',', '.'));
+        var base = (Number.isFinite(typed) && typed > 0) ? typed : (Number(inp.getAttribute('data-base')) || 0);
+        var chain = srpChain(start, base, zam);
+        for (var m = 1; m <= 12; m++) {
+          var td = tr.querySelector('td[data-' + kind + '-m="' + m + '"]');
+          if (td) td.textContent = chain[m] ? zam.money(chain[m]) : '';
+        }
+        if (kind === 'psf') {
+          var last = chain[12] || 0;
+          var set = function (k, v) {
+            var td = tr.querySelector('td[data-tsf="' + k + '"]');
+            if (td) td.textContent = v ? zam.money(Math.round(v * 100) / 100) : '';
+          };
+          set('psf', last);
+          set('kdvsiz', last / kdv);
+          set('tsf', last / kdv / tsfDiv);
+        }
+      });
+    }
+
+    gridEl.querySelectorAll('input.srp-lp').forEach(function (inp) {
+      var tr = inp.closest('tr');
+      var ref = inp.getAttribute('data-ref');
+      inp.addEventListener('input', function () {
+        recalcRow(tr);
+        srpLpQueue[ref] = rowValues(tr, ref);
+        clearTimeout(srpLpTimer);
+        srpLpTimer = setTimeout(srpLpFlush, 700);
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(srpLpTimer);
+          srpLpFlush();
+          // Excel gibi: Enter → alttaki lansman giriş kutusuna geç
+          var all = [].slice.call(gridEl.querySelectorAll('input.srp-lp[data-lp="' + inp.getAttribute('data-lp') + '"]'));
+          var next = all[all.indexOf(inp) + 1];
+          if (next) { next.focus(); next.select(); } else inp.blur();
+        }
+      });
+    });
+    if (btn) {
+      btn.addEventListener('click', function () {
+        gridEl.querySelectorAll('tr[data-srp-ref]').forEach(function (tr) {
+          if (!tr.querySelector('input.srp-lp')) return;
+          var ref = tr.getAttribute('data-srp-ref');
+          srpLpQueue[ref] = rowValues(tr, ref);
+        });
+        clearTimeout(srpLpTimer);
+        srpLpFlush();
+      });
     }
   }
 
@@ -2065,7 +2267,7 @@
     var shown = 0;
     var lastLine = null;
     var metaCols = 11;
-    var planCols = 2; // Lansman Adet + %80
+    var planCols = 4; // Lansman Adet + %80 + Min. adet / mağaza + Tahmin % (aç/kapa)
     var monthCols = 12;
     var blocks = [{ key: 'TOTAL', label: 'TOTAL', unit: true, to: true }];
     bayiler.forEach(function (b) {
@@ -2082,24 +2284,117 @@
       if (!n) return '';
       return n.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     }
-    function monthCells(map, asMoney) {
+    function monthCells(map, asMoney, sepColor) {
       var html = '';
       for (var m = 1; m <= 12; m++) {
         var v = (map && map[m]) || 0;
-        html += '<td class="num' + (asMoney ? ' lansman-to' : '') + '">' +
+        html += '<td class="num' + (asMoney ? ' lansman-to' : '') + '"' +
+          ((sepColor && m === 1) ? ' style="border-left:3px solid ' + sepColor + '"' : '') + '>' +
           (v ? (asMoney ? money(v) : nf(v)) : '-') + '</td>';
       }
       return html;
     }
-    function monthHeads() {
-      return AY_KISA.map(function (a) {
-        return '<th class="lansman-mh">' + a + '</th>';
+    // Tahmin % kolonu: genel / ürüne özel — tıklayınca satırın altında 12 ay açılır
+    function ratioCells(r) {
+      if (!(r.lansman && !r.grey && r.ay)) return '<td class="lansman-prt-cell"></td>';
+      var n = Object.keys(r.ratioManual || {}).length +
+        Object.keys(r.ratioBayiManual || {}).reduce(function (s, b) { return s + Object.keys(r.ratioBayiManual[b] || {}).length; }, 0);
+      var open = !!lansmanRatioOpen[r.ref];
+      return '<td class="lansman-prt-cell"><button type="button" class="lansman-pr-toggle' + (n ? ' is-manual' : '') +
+        (open ? ' is-open' : '') + '" data-ref="' + esc(r.ref) + '" title="Bu ürünün lansman sonrası aylık tahmin oranları">' +
+        'Oranlar ' + (open ? '▴' : '▾') + '</button></td>';
+    }
+    function defaultPct(r) {
+      var d = r.replenish && typeof r.replenish === 'object' ? r.replenish[12] : r.replenish;
+      return Math.round(((d != null) ? Number(d) : 0.1) * 1000) / 10;
+    }
+    // Açık ürün için 12 aylık oran satırı
+    // Açılır pencere: ay × (TOTAL + bayiler) oran tablosu, lansmandan sonraki aydan Aralık'a.
+    // TOTAL = ürünün aylık oranı (bütün bayilere); bayi kolonu = o bayiye özel (boş → TOTAL)
+    function ratioPopover(r) {
+      var elig = r.eligible || [];
+      var pctOf = function (v) { return v != null ? Math.round(v * 1000) / 10 : ''; };
+      var head = '<th></th><th style="background:' + bayiRenk('TOTAL', 0).mid + '">TOTAL</th>' +
+        bayiler.map(function (b, i) {
+          return '<th style="background:' + bayiRenk(b, i + 1).mid + '" title="' + esc(b) + '">' + esc(b) + '</th>';
+        }).join('');
+      var body = '';
+      for (var m = r.ay + 1; m <= 12; m++) {
+        var tv = r.ratioByMonth ? r.ratioByMonth[m] : null;
+        var tman = r.ratioManual && r.ratioManual[m];
+        body += '<tr><th' + (m === r.ay + 1 ? ' title="Lansman sonrası ay — bayide ürün var, varsayılan %0"' : '') + '>' +
+          AY_KISA[m - 1] + '</th>' +
+          '<td class="pop-total"><input class="lansman-pr' + (tman ? ' is-manual' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
+          ' data-ref="' + esc(r.ref) + '" data-bayi="TOTAL" data-m="' + m + '" value="' + pctOf(tv) + '" title="' +
+          (tman ? 'Bu ürün için girildi — silerseniz varsayılana döner' : 'Varsayılan — bütün bayilere uygulanır') + '"></td>';
+        bayiler.forEach(function (b) {
+          if (elig.indexOf(b) < 0) { body += '<td class="pop-off">–</td>'; return; }
+          var bv = r.ratioByBayi && r.ratioByBayi[b] ? r.ratioByBayi[b][m] : null;
+          var bman = r.ratioBayiManual && r.ratioBayiManual[b] && r.ratioBayiManual[b][m];
+          body += '<td><input class="lansman-pr' + (bman ? ' is-manual' : ' is-inherit') + '" type="text" inputmode="decimal" autocomplete="off"' +
+            ' data-ref="' + esc(r.ref) + '" data-bayi="' + esc(b) + '" data-m="' + m + '" value="' + pctOf(bv) + '" title="' +
+            (bman ? esc(b) + ' için girildi — silerseniz TOTAL oranına döner' : 'TOTAL oranı — ' + esc(b) + ' için değiştirebilirsiniz') + '"></td>';
+        });
+        body += '</tr>';
+      }
+      var n = Object.keys(r.ratioManual || {}).length +
+        Object.keys(r.ratioBayiManual || {}).reduce(function (s, b) { return s + Object.keys(r.ratioBayiManual[b] || {}).length; }, 0);
+      return '<div class="lansman-pop" data-ref="' + esc(r.ref) + '" role="dialog">' +
+        '<div class="lansman-pop-h"><b>' + esc(r.ref) + '</b><button type="button" class="lansman-pop-x" aria-label="Kapat">×</button></div>' +
+        '<div class="lansman-pop-sub">Aylık tahmin · lansman adedinin %\'si · bayi boşsa TOTAL oranı</div>' +
+        (body
+          ? '<table class="lansman-pop-t"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>'
+          : '<div class="lansman-pop-sub">Bu yıl içinde tahmin ayı yok</div>') +
+        '<div class="lansman-pop-f"><span>Lansman ayı otomatik %80 · sonraki ay %0 · sonra %' + defaultPct(r) + '</span>' +
+        (n ? '<button type="button" class="lansman-pr-reset" data-ref="' + esc(r.ref) + '">Varsayılana dön</button>' : '') +
+        '</div></div>';
+    }
+    // Lansman sonrası aylar: bayi SI adedi oranlardan gelir (elle girilmez).
+    // Hücreye tıklayınca ürünün «Oranlar» penceresi açılır.
+    function siCells(r, b, sepColor) {
+      var map = (r.byBayiMonth || {})[b] || {};
+      var html = '';
+      for (var m = 1; m <= 12; m++) {
+        var v = map[m] || 0;
+        var st = (sepColor && m === 1) ? ' style="border-left:3px solid ' + sepColor + '"' : '';
+        if (m > r.ay) {
+          html += '<td class="num lansman-si-ro" data-ref="' + esc(r.ref) + '"' + st +
+            ' title="Oranlardan hesaplanır — değiştirmek için tıklayın">' + (v ? nf(v) : '-') + '</td>';
+        } else {
+          html += '<td class="num"' + st + '>' + (v ? nf(v) : '-') + '</td>';
+        }
+      }
+      return html;
+    }
+    // Her bayiye ayrı renk (koyu: bayi adı, orta: SELL IN UNIT, koyu: T/O, açık: ay başlıkları)
+    var BAYI_RENK = {
+      'TOTAL': { dark: '#833c0c', mid: '#c65911', light: '#fbe5d6' },
+      'BEYMEN': { dark: '#1f3864', mid: '#2f5597', light: '#dae3f3' },
+      'COMMUNITE': { dark: '#4b2366', mid: '#7030a0', light: '#e8dbf1' },
+      'SEVİL': { dark: '#375623', mid: '#548235', light: '#e2efda' },
+      'SEPHORA': { dark: '#1a1a1a', mid: '#404040', light: '#e7e6e6' },
+      'DİĞER': { dark: '#145a63', mid: '#2a8c96', light: '#d9eff1' },
+      'BOYNER': { dark: '#7b1414', mid: '#c00000', light: '#f8dcdc' }
+    };
+    var YEDEK_RENK = [
+      { dark: '#7f6000', mid: '#bf9000', light: '#fff2cc' },
+      { dark: '#203864', mid: '#4472c4', light: '#dae3f3' },
+      { dark: '#3a3838', mid: '#757171', light: '#e7e6e6' }
+    ];
+    function bayiRenk(key, i) {
+      return BAYI_RENK[key] || YEDEK_RENK[i % YEDEK_RENK.length];
+    }
+    function monthHeads(renk, first) {
+      return AY_KISA.map(function (a, idx) {
+        return '<th class="lansman-mh" style="background:' + renk.light +
+          ((first && idx === 0) ? ';border-left:3px solid ' + renk.dark : '') + '">' + a + '</th>';
       }).join('');
     }
 
     rows.forEach(function (r) {
       if (!matchFilter(r)) return;
-      if (r.grey && !state.showGrey) return;
+      // LANSMAN sayfası: sadece lansman edilecek ürünler (L ya da bu yıl dağıtımı olan)
+      if (r.grey || !(r.lansman || r.dagitilan > 0)) return;
       // Excel: turuncu ayırıcı satır (COMM LINE değişince); DELİST bloğunda yok
       var line = String(r.commLine || r.hier || 'DİĞER').trim() || 'DİĞER';
       if (!r.grey && line !== lastLine) {
@@ -2113,14 +2408,11 @@
 
       var tarihVal = r.tarih || (r.ay ? AYLAR[r.ay - 1] : '');
       var tarihCell;
-      if (state.editing && r.lansman && !r.grey) {
-        tarihCell = cellInput({
-          kind: 'lansman',
-          field: 'tarih',
-          ref: r.ref,
-          value: draftValue('lansman', null, r.ref, null, 'tarih', tarihVal),
-          extraClass: ''
-        }).replace('type="number" min="0" step="1"', 'type="text" placeholder="YYYY-MM-DD"');
+      if (r.lansman && !r.grey) {
+        // Sadece lansman ürünleri: tarih her zaman elle değiştirilebilir (ürün gecikirse)
+        tarihCell = '<td class="lansman-meta lansman-tarih-cell"><input class="lansman-tarih" type="month"' +
+          ' data-ref="' + esc(r.ref) + '" value="' + esc(r.tarihYm || '') + '"' +
+          ' title="Lansman tarihi (ürün gecikirse değiştirin)"></td>';
       } else {
         tarihCell = '<td class="lansman-meta">' + esc(tarihVal || '') + '</td>';
       }
@@ -2134,11 +2426,19 @@
       var dataHtml =
         '<td class="num lansman-adet">' + (r.adet ? nf(r.adet) : '') + '</td>' +
         '<td class="num lansman-pct">' + (pct80 ? nf(pct80) : '') + '</td>' +
-        monthCells(r.totalUnit, false) +
+        ((r.lansman && !r.grey)
+          ? '<td class="num lansman-min-cell"><input class="lansman-min" data-ref="' + esc(r.ref) +
+            '" type="number" min="0" step="1" value="' + (r.minAdet || '') +
+            '" title="Mağaza başına minimum dağıtılacak adet (yurt dışı ekibi)"></td>'
+          : '<td class="num lansman-min-cell"></td>') +
+        ratioCells(r) +
+        monthCells(r.totalUnit, false, bayiRenk('TOTAL', 0).dark) +
         monthCells(r.totalTo, true);
 
       bayiler.forEach(function (b) {
-        dataHtml += monthCells((r.byBayiMonth || {})[b], false);
+        var sep = bayiRenk(b, bayiler.indexOf(b) + 1).dark;
+        if (r.lansman && !r.grey && r.ay) dataHtml += siCells(r, b, sep);
+        else dataHtml += monthCells((r.byBayiMonth || {})[b], false, sep);
         dataHtml += monthCells((r.byBayiMonthTo || {})[b], true);
       });
 
@@ -2147,7 +2447,7 @@
         tarihCell +
         '<td class="lansman-meta">' + esc(r.aks || '') + '</td>' +
         '<td class="lansman-meta lansman-comm">' + esc(r.commLine || '') + '</td>' +
-        '<td class="lansman-meta">' + esc(r.hier || '') + '</td>' +
+        '<td class="lansman-meta lansman-hier" title="' + esc(r.hier || '') + '">' + esc(r.hier || '') + '</td>' +
         '<td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
         '<td class="lansman-meta">' + esc(r.cinsiyet || '') + '</td>' +
         '<td class="lansman-meta">' + esc(r.barkod1 || '') + '</td>' +
@@ -2161,20 +2461,28 @@
     var secHeads = '';
     var monthHeadRow = '';
     blocks.forEach(function (blk, i) {
-      var cls = i === 0 ? 'lansman-sec-total' : (i % 2 ? 'lansman-sec-a' : 'lansman-sec-b');
+      var renk = bayiRenk(blk.key, i);
       secHeads +=
-        '<th class="lansman-sec ' + cls + '" colspan="' + monthCols + '">SELL IN UNIT @ ' + fy + '</th>' +
-        '<th class="lansman-sec lansman-sec-to" colspan="' + monthCols + '">SELL IN T/O @ ' + fy + '</th>';
-      monthHeadRow += monthHeads() + monthHeads();
+        '<th class="lansman-sec" style="background:' + renk.mid + ';border-left:3px solid ' + renk.dark +
+          '" colspan="' + monthCols + '">SELL IN UNIT @ ' + fy + '</th>' +
+        '<th class="lansman-sec" style="background:' + renk.dark + '" colspan="' + monthCols + '">SELL IN T/O @ ' + fy + '</th>';
+      monthHeadRow += monthHeads(renk, true) + monthHeads(renk, false);
     });
-    var bayiNameRow = blocks.map(function (blk) {
-      return '<th class="lansman-bayi-h" colspan="' + (monthCols * 2) + '">' + esc(blk.label) + '</th>';
+    var bayiNameRow = blocks.map(function (blk, i) {
+      var renk = bayiRenk(blk.key, i);
+      return '<th class="lansman-bayi-h" style="background:' + renk.dark + ';border-left:3px solid ' + renk.dark +
+        '" colspan="' + (monthCols * 2) + '">' + esc(blk.label) + '</th>';
     }).join('');
 
+    var replenishSrc = (rows[0] && rows[0].replenish) || {};
+    var replenishPct = {};
+    for (var rm = 1; rm <= 12; rm++) {
+      var rv = typeof replenishSrc === 'object' ? replenishSrc[rm] : replenishSrc;
+      replenishPct[rm] = Math.round(((rv != null) ? Number(rv) : 0.5) * 1000) / 10;
+    }
     var chrome =
       '<div class="lansman-chrome">' +
         '<div class="bayi-logo">ARCON <span class="bayi-star" aria-hidden="true">★</span></div>' +
-        '<div class="lansman-hint">lansmanlarda SI çalışırken bu sheet’te; SO ise bayi sheet’lerinde çalışılacak</div>' +
       '</div>';
 
     var table =
@@ -2195,6 +2503,8 @@
         '<th rowspan="3">REFERANS-2</th>' +
         '<th rowspan="3" class="lansman-adet-h">Lansman Adet</th>' +
         '<th rowspan="3" class="lansman-pct-h">%80</th>' +
+        '<th rowspan="3" class="lansman-min-h">Min. Adet<br>/ Mağaza</th>' +
+        '<th rowspan="3" class="lansman-prt-h" title="Lansman sonrası aylık tahmin oranı: genel ya da ürüne özel">Tahmin<br>%</th>' +
         bayiNameRow +
       '</tr>' +
       '<tr>' + secHeads + '</tr>' +
@@ -2203,39 +2513,605 @@
       '<tbody>' + body + '</tbody>' +
       '</table></div>';
 
-    gridEl.innerHTML = chrome + table;
+    var popRow = null;
+    rows.forEach(function (r) { if (lansmanRatioOpen[r.ref] && r.lansman && !r.grey && r.ay) popRow = r; });
+    gridEl.innerHTML = chrome + table + (popRow ? ratioPopover(popRow) : '');
+    // DURUM → ÜRÜN sabit (6 kolon), gerisi sağa kayar
+    freezeLeftColumns(gridEl.querySelector('table.lansman-sheet'), 6, 'tr.lansman-row');
+    if (popRow) positionLansmanPop();
+    wireLansmanMins();
+    wireLansmanAuto();
+    wireLansmanRatioToggle();
+    wireLansmanTarih();
     if (rowCountEl) {
-      rowCountEl.textContent = nf(shown) + ' ürün · AKTİF ' + nf(nAktif) +
-        ' · L ' + nf(nL) + ' (yeşil) · DELİST ' + nf(nGrey) +
-        ' · SI UNIT + T/O aylık' +
+      rowCountEl.textContent = nf(shown) + ' lansman ürünü · SI UNIT + T/O aylık' +
         (state.editing ? ' · L tarihi düzenlenebilir' : '');
     }
   }
 
-  // ---- SİPARİŞ ----
+  // Lansman: mağaza başına minimum adet (manuel) — yazarken arka planda kaydedilir
+  var lansmanMinQueue = {};
+  var lansmanMinTimer = null;
+  var lansmanMinSaving = false;
+  function flushLansmanMins() {
+    if (lansmanMinSaving) return;
+    var list = Object.keys(lansmanMinQueue).map(function (k) { return lansmanMinQueue[k]; });
+    if (!list.length) return;
+    lansmanMinQueue = {};
+    lansmanMinSaving = true;
+    var jobId = state.jobId;
+    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lansmanMins: list })
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Minimum adet kaydedilemedi');
+        if (state.jobId !== jobId) return;
+        if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+        // Ekrandaki LANSMAN verisinde değeri güncelle (yeniden çizmeden)
+        (state.data.lansman || []).forEach(function (row) {
+          list.forEach(function (x) { if (row.ref === x.ref) row.minAdet = Number(x.min) || 0; });
+        });
+      })
+      .catch(function (e) {
+        if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = e.message; }
+      })
+      .then(function () {
+        lansmanMinSaving = false;
+        if (Object.keys(lansmanMinQueue).length) flushLansmanMins();
+      });
+  }
+  // Lansman tarihi değişince: kaydet, LANSMAN dağıtımını ve fiyatları yeniden çek
+  function wireLansmanTarih() {
+    if (!gridEl) return;
+    gridEl.querySelectorAll('input.lansman-tarih').forEach(function (inp) {
+      inp.setAttribute('data-orig', inp.value);
+      inp.addEventListener('change', function () {
+        var v = String(inp.value || '');
+        if (!/^\d{4}-\d{2}$/.test(v) || v === inp.getAttribute('data-orig')) return;
+        var ref = inp.getAttribute('data-ref');
+        var jobId = state.jobId;
+        var wrap = gridEl.querySelector('.lansman-sheet-wrap');
+        var scrollTop = wrap ? wrap.scrollTop : 0;
+        var scrollLeft = wrap ? wrap.scrollLeft : 0;
+        var winY = window.scrollY;
+        inp.disabled = true;
+        inp.closest('tr').classList.add('lansman-row-saving');
+        fetch('/api/jobs/' + encodeURIComponent(jobId) + '/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lansman: [{ ref: ref, tarih: v + '-01' }] })
+        })
+          .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+          .then(function (res) {
+            if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Lansman tarihi kaydedilemedi');
+            if (state.jobId !== jobId) return;
+            if (res.body.summary) state.summary = res.body.summary;
+            if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+            if (res.body.data && res.body.data.ozet) state.data.ozet = res.body.data.ozet;
+            state.data.pricing = null;
+            state.loadedSheets = {};
+            if (state.data && state.data.bayiForecasts) state.data.bayiForecasts = {};
+            return fetch('/api/jobs/' + encodeURIComponent(jobId) + '/sheet/LANSMAN')
+              .then(function (r) { return r.json(); })
+              .then(function (b) {
+                if (b && b.lansman) {
+                  state.data.lansman = b.lansman;
+                  state.loadedSheets['LANSMAN'] = true;
+                }
+                render();
+                var w = gridEl.querySelector('.lansman-sheet-wrap');
+                if (w) { w.scrollTop = scrollTop; w.scrollLeft = scrollLeft; }
+                window.scrollTo(0, winY);
+              });
+          })
+          .catch(function (e) {
+            inp.disabled = false;
+            inp.closest('tr').classList.remove('lansman-row-saving');
+            if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = e.message; }
+          });
+      });
+    });
+  }
+
+  // LANSMAN düzenlenebilir hücreleri: yazarken otomatik kaydet (gecikmeli), Enter → hemen + sonraki hücre
+  var lansmanRatioOpen = {}; // ref → oran penceresi açık mı (tek seferde bir ürün)
+  // Pencere açıldığı yerde ekranda sabit kalır (kaydırma ve kayıt sonrası yenileme onu oynatmaz)
+  var lansmanPopPos = null;
+  function positionLansmanPop(reanchor) {
+    var pop = gridEl && gridEl.querySelector('.lansman-pop');
+    if (!pop) return;
+    if (!lansmanPopPos || reanchor) {
+      var btn = gridEl.querySelector('button.lansman-pr-toggle[data-ref="' + pop.getAttribute('data-ref') + '"]');
+      if (!btn) return;
+      var b = btn.getBoundingClientRect();
+      var w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.min(Math.max(8, b.left), window.innerWidth - w - 8);
+      var top = b.bottom + 4;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, b.top - h - 4);
+      lansmanPopPos = { left: left, top: top };
+    }
+    pop.style.left = lansmanPopPos.left + 'px';
+    pop.style.top = lansmanPopPos.top + 'px';
+  }
+  function closeLansmanPop() {
+    if (!Object.keys(lansmanRatioOpen).length) return;
+    lansmanRatioOpen = {};
+    lansmanPopPos = null;
+    var pop = gridEl && gridEl.querySelector('.lansman-pop');
+    if (pop) pop.remove();
+    gridEl.querySelectorAll('button.lansman-pr-toggle.is-open').forEach(function (x) {
+      x.classList.remove('is-open');
+      x.textContent = x.textContent.replace('▴', '▾');
+    });
+  }
+  var lansmanPopGlobalWired = false;
+  function wireLansmanRatioToggle() {
+    if (!gridEl) return;
+    if (!lansmanPopGlobalWired) {
+      lansmanPopGlobalWired = true;
+      document.addEventListener('mousedown', function (e) {
+        if (!gridEl.querySelector('.lansman-pop')) return;
+        if (e.target.closest && (e.target.closest('.lansman-pop') || e.target.closest('button.lansman-pr-toggle'))) return;
+        closeLansmanPop();
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLansmanPop(); });
+      window.addEventListener('resize', function () {
+        var pop = gridEl.querySelector('.lansman-pop');
+        if (!pop || !lansmanPopPos) return;
+        lansmanPopPos.left = Math.min(lansmanPopPos.left, window.innerWidth - pop.offsetWidth - 8);
+        lansmanPopPos.top = Math.min(lansmanPopPos.top, window.innerHeight - pop.offsetHeight - 8);
+        positionLansmanPop();
+      });
+    }
+    gridEl.querySelectorAll('button.lansman-pr-toggle').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ref = btn.getAttribute('data-ref');
+        var wasOpen = !!lansmanRatioOpen[ref];
+        lansmanRatioOpen = {};
+        lansmanPopPos = null;
+        if (!wasOpen) lansmanRatioOpen[ref] = true;
+        var w = gridEl.querySelector('.lansman-sheet-wrap');
+        var st = w ? w.scrollTop : 0; var sl = w ? w.scrollLeft : 0; var y = window.scrollY;
+        render();
+        var w2 = gridEl.querySelector('.lansman-sheet-wrap');
+        if (w2) { w2.scrollTop = st; w2.scrollLeft = sl; }
+        window.scrollTo(0, y);
+        positionLansmanPop(true); // kaydırma geri yüklendikten sonra butona göre yerleştir
+        if (lansmanRatioOpen[ref]) {
+          var first = gridEl.querySelector('.lansman-pop input.lansman-pr');
+          if (first) { first.focus({ preventScroll: true }); first.select(); }
+        }
+      });
+    });
+    // Lansman sonrası adet hücresine tıklama → o ürünün oran penceresi
+    gridEl.querySelectorAll('td.lansman-si-ro').forEach(function (td) {
+      td.addEventListener('click', function () {
+        var ref = td.getAttribute('data-ref');
+        if (lansmanRatioOpen[ref]) return;
+        var btn = gridEl.querySelector('button.lansman-pr-toggle[data-ref="' + ref + '"]');
+        if (btn) btn.click();
+      });
+    });
+    var x = gridEl.querySelector('.lansman-pop-x');
+    if (x) x.addEventListener('click', closeLansmanPop);
+    gridEl.querySelectorAll('button.lansman-pr-reset').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ref = btn.getAttribute('data-ref');
+        btn.disabled = true;
+        reloadLansmanAfter({ lansmanRatios: [{ ref: ref, reset: true }] });
+      });
+    });
+  }
+  var lansmanAutoTimer = null;
+  var lansmanLastSent = null; // { sel, val } — en son kaydedilen hücre
+  function lansmanCellSelector(inp) {
+    var cls = inp.classList.contains('lansman-si') ? 'lansman-si'
+      : inp.classList.contains('lansman-pr') ? 'lansman-pr' : 'lansman-ratio-input';
+    var sel = 'input.' + cls;
+    ['data-ref', 'data-bayi', 'data-m'].forEach(function (a) {
+      var v = inp.getAttribute(a);
+      if (v != null) sel += '[' + a + '="' + String(v).replace(/"/g, '\\"') + '"]';
+    });
+    return sel;
+  }
+  function lansmanCellPayload(inp, v) {
+    var m = Number(inp.getAttribute('data-m'));
+    if (inp.classList.contains('lansman-si')) {
+      return { lansmanSi: [{ ref: inp.getAttribute('data-ref'), bayi: inp.getAttribute('data-bayi'), month: m, adet: v }] };
+    }
+    if (inp.classList.contains('lansman-pr')) {
+      return { lansmanRatios: [{ ref: inp.getAttribute('data-ref'), bayi: inp.getAttribute('data-bayi') || '', month: m, pct: v }] };
+    }
+    var n = Number(String(v).replace(',', '.'));
+    if (v === '' || !Number.isFinite(n) || n < 0) return null; // genel oran boş bırakılamaz
+    var body = {}; body[m] = n / 100;
+    return { lansmanReplenishRatio: body };
+  }
+  function wireLansmanAuto() {
+    if (!gridEl) return;
+    var inputs = [].slice.call(gridEl.querySelectorAll('input.lansman-pr, input.lansman-ratio-input'));
+    inputs.forEach(function (inp) {
+      inp.setAttribute('data-orig', inp.value);
+      function save(nextInp) {
+        clearTimeout(lansmanAutoTimer);
+        var v = String(inp.value || '').trim();
+        var nextSel = nextInp ? lansmanCellSelector(nextInp) : null;
+        if (v === inp.getAttribute('data-orig')) {
+          if (nextInp) { nextInp.focus(); nextInp.select(); }
+          return;
+        }
+        var payload = lansmanCellPayload(inp, v);
+        if (!payload) return;
+        inp.setAttribute('data-orig', v);
+        lansmanLastSent = { sel: lansmanCellSelector(inp), val: v };
+        var tr = inp.closest('tr');
+        if (tr) tr.classList.add('lansman-row-saving');
+        reloadLansmanAfter(payload, function () {
+          if (!nextSel) return;
+          var el = gridEl.querySelector(nextSel);
+          if (el) { el.focus({ preventScroll: true }); el.select(); }
+        });
+      }
+      inp.addEventListener('input', function () {
+        var clean = inp.value.replace(/[^0-9.,]/g, '');
+        if (clean !== inp.value) inp.value = clean;
+        clearTimeout(lansmanAutoTimer);
+        lansmanAutoTimer = setTimeout(function () { save(null); }, 700);
+      });
+      inp.addEventListener('change', function () { save(null); });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var same = [].slice.call(gridEl.querySelectorAll('input.' + inp.classList[0]));
+        save(same[same.indexOf(inp) + 1] || null);
+      });
+    });
+  }
+
+  function reloadLansmanAfter(payload, done) {
+    var jobId = state.jobId;
+    var wrap = gridEl.querySelector('.lansman-sheet-wrap');
+    var scrollTop = wrap ? wrap.scrollTop : 0;
+    var scrollLeft = wrap ? wrap.scrollLeft : 0;
+    var winY = window.scrollY;
+    fetch('/api/jobs/' + encodeURIComponent(jobId) + '/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Kaydedilemedi');
+        if (state.jobId !== jobId) return;
+        if (res.body.summary) state.summary = res.body.summary;
+        if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+        if (res.body.data && res.body.data.ozet) state.data.ozet = res.body.data.ozet;
+        state.loadedSheets = {};
+        return fetch('/api/jobs/' + encodeURIComponent(jobId) + '/sheet/LANSMAN')
+          .then(function (r) { return r.json(); })
+          .then(function (b) {
+            if (b && b.lansman) {
+              state.data.lansman = b.lansman;
+              state.loadedSheets['LANSMAN'] = true;
+            }
+            // Kayıt sürerken başka hücreye yazılıyorsa odak ve yazılan değer korunur
+            var act = document.activeElement;
+            var actSel = (act && act.tagName === 'INPUT' && gridEl.contains(act) &&
+              /lansman-(si|pr|ratio-input)/.test(act.className)) ? lansmanCellSelector(act) : null;
+            var actVal = actSel ? act.value : null;
+            // Sadece kayıt gönderildikten SONRA yazılan değer korunur (aynı değer → sunucu değeri gösterilir)
+            var actDirty = actSel ? (act.value !== act.getAttribute('data-orig') &&
+              !(lansmanLastSent && lansmanLastSent.sel === actSel && lansmanLastSent.val === String(act.value).trim())) : false;
+            render();
+            var w = gridEl.querySelector('.lansman-sheet-wrap');
+            if (w) { w.scrollTop = scrollTop; w.scrollLeft = scrollLeft; }
+            window.scrollTo(0, winY);
+            positionLansmanPop();
+            if (actSel) {
+              var re = gridEl.querySelector(actSel);
+              if (re) {
+                if (actDirty) re.value = actVal;
+                re.focus({ preventScroll: true });
+                try { var L = re.value.length; re.setSelectionRange(L, L); } catch (e) { /* imleç sona */ }
+                if (actDirty) re.dispatchEvent(new Event('input'));
+              }
+            }
+            if (done) done();
+          });
+      })
+      .catch(function (e) {
+        if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = e.message; }
+        render();
+      });
+  }
+
+  function wireLansmanMins() {
+    if (!gridEl) return;
+    var inputs = [].slice.call(gridEl.querySelectorAll('input.lansman-min'));
+    inputs.forEach(function (inp, idx) {
+      var ref = inp.getAttribute('data-ref');
+      inp.addEventListener('input', function () {
+        lansmanMinQueue[ref] = { ref: ref, min: String(inp.value || '') };
+        clearTimeout(lansmanMinTimer);
+        lansmanMinTimer = setTimeout(flushLansmanMins, 600);
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        clearTimeout(lansmanMinTimer);
+        flushLansmanMins();
+        var next = inputs[idx + 1];
+        if (next) { next.focus(); next.select(); } else inp.blur();
+      });
+    });
+  }
+
+  // ---- SİPARİŞ (Excel SİPARİŞ sheet'i birebir) ----
   function renderSiparis() {
     var rows = state.data.siparis || [];
+    var AY_ADI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    // Ay bloğu: Excel sırasıyla 15 kolon
+    var BLOK = [
+      { k: 'fc', l: 'SI Adet Forecast', single: true },
+      { k: 'depo', l: 'Depo Stok', single: true },
+      { k: 'sip', l: 'Sipariş', pair: 'sipE' },
+      { k: 'safety', l: 'Safety Sipariş', pair: 'safetyE' },
+      { k: 'yd', l: 'YD Karşılama Sipariş', pair: 'ydE', yd: true },
+      { k: 'tDepo', l: 'Tester Depo Stok', single: true, tester: true },
+      { k: 'tSip', l: 'Tester Sipariş', pair: 'tSipE', tester: true },
+      { k: 'tSafety', l: 'Safety Tester Sipariş', pair: 'tSafetyE', tester: true },
+      { k: 'tYd', l: 'YD Karşılama Tester Sipariş', pair: 'tYdE', yd: true, tester: true }
+    ];
+    var KEYS = [];
+    BLOK.forEach(function (c) { KEYS.push({ k: c.k, euro: false, c: c }); if (c.pair) KEYS.push({ k: c.pair, euro: true, c: c }); });
+    var BLOK_W = KEYS.length; // 15
+    var OZET = [
+      { k: 'depo', l: 'Depo Stok', cls: 'sp-o-y' },
+      { k: 'ortSo', l: 'AYLIK ORT. SO', dec: true },
+      { k: 'ortSi', l: 'AYLIK ORT. SI', dec: true },
+      { k: 'ihtiyac6', l: '6 Aylık İhtiyaç' },
+      { k: 'satisIhtiyac', l: 'Satışa Göre İhtiyaç', cls: 'sp-o-k' },
+      { k: 'fcIhtiyac', l: "Forecast'a Göre İhtiyaç" },
+      { k: 'so2025', l: '2025 FY Toplam SO', cls: 'sp-o-so' },
+      { k: 'si2025', l: '2025 FY Toplam SI', cls: 'sp-o-si' },
+      { k: 'so2026', l: '2026 FY Toplam SO', cls: 'sp-o-so' },
+      { k: 'si2026', l: '2026 FY Toplam SI', cls: 'sp-o-si' },
+      { k: 'devirPct', l: 'Stok Devir Hızı<br>(aylık %)', devir: true },
+      { k: 'ayYeter', l: 'Stok Kaç<br>Ay Yeter', yeter: true }
+    ];
+    // Stok devir: ayda stoğun %33+'ı çıkıyorsa hızlı (≤3 ay), %17–33 normal (3–6 ay), altı yavaş/riskli
+    function devirSinif(r) {
+      var o = r.ozet || {};
+      if (!o.depo) return null;
+      if (r.lansman && !o.ortSiRaw) return { cls: 'sp-dv-new', t: 'Lansman' };
+      var p = o.devirPct || 0;
+      if (p >= 33) return { cls: 'sp-dv-fast', t: 'Hızlı' };
+      if (p >= 16.7) return { cls: 'sp-dv-mid', t: 'Normal' };
+      return { cls: 'sp-dv-slow', t: p > 0 ? 'Yavaş · riskli' : 'Hareketsiz · riskli' };
+    }
+    // Sabit (dondurulmuş) sol kolonlar — Excel'de REFERANS-1'e kadar donuk
+    var STICKY = [
+      { l: 'DURUM', w: 52 }, { l: 'LANSMAN TARİHİ', w: 86 }, { l: 'AKS', w: 58 },
+      { l: 'ÜRÜN', w: 250 }, { l: 'K/E/U', w: 54 }, { l: 'BARKOD-1', w: 108 }, { l: 'REFERANS-1', w: 88 }
+    ];
+    var left = 0;
+    STICKY.forEach(function (c) { c.left = left; left += c.w; });
+    var META = ['BARKOD-2', 'REFERANS-2', 'BAYİ DURUM', 'ABC<br>(Ocak–Haziran)', 'ABC<br>(Temmuz–Aralık)', 'EXWORK', 'TESTER BARKOD-1', 'TESTER REF-1',
+      'TESTER BARKOD-2', 'TESTER REF-2', 'TESTER BARKOD-3', 'TESTER REF-3', 'TESTER EXWORK'];
+    var totalCols = STICKY.length + META.length + 12 * BLOK_W + OZET.length;
+
+    function stickyAttr(i, extraCls) {
+      var c = STICKY[i];
+      return ' class="sp-stk' + (i === STICKY.length - 1 ? ' sp-stk-last' : '') + (extraCls ? ' ' + extraCls : '') +
+        '" style="left:' + c.left + 'px;min-width:' + c.w + 'px;max-width:' + c.w + 'px;width:' + c.w + 'px"';
+    }
+    function money(x) {
+      var n = Number(x);
+      if (!n) return '-';
+      return n.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    function cnt(x) { return x ? nf(x) : '-'; }
+    function dec(x) {
+      var n = Number(x);
+      if (!n) return '-';
+      return n.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+    }
+
+    var tot = {};
+    var totOzet = {};
     var body = '';
     var shown = 0;
+    var lastLine = null;
     rows.forEach(function (r) {
       if (!matchFilter(r)) return;
-      var vals = []; var sum = 0;
-      for (var m = 1; m <= 12; m++) { var o = (r.orders || {})[m] || {}; var v = o.siparis || 0; vals.push({ v: v, o: o }); sum += v; }
-      if (state.onlyNonzero && sum === 0) return;
+      if (r.grey && !state.showGrey) return;
+      var line = String(r.commLine || r.hier || 'DİĞER').trim() || 'DİĞER';
+      if (!r.grey && line !== lastLine) {
+        lastLine = line;
+        body += '<tr class="sp-group"><td' + stickyAttr(0) + '></td><td' + stickyAttr(1) + '></td><td' + stickyAttr(2) + '></td>' +
+          '<td' + stickyAttr(3, 'sp-group-name') + '>' + esc(line) + '</td><td' + stickyAttr(4) + '></td><td' + stickyAttr(5) + '></td><td' + stickyAttr(6) + '></td>' +
+          '<td colspan="' + (totalCols - STICKY.length) + '"></td></tr>';
+      }
       shown++;
-      body += '<tr><td class="ref">' + esc(r.ref) + '</td><td class="urun" title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
-        vals.map(function (x) {
-          var gelen = (x.o.gelen != null) ? x.o.gelen : ((x.o.depo || 0) + (x.o.yoldaki || 0) + (x.o.siparis || 0));
-          var giden = (x.o.giden != null) ? x.o.giden : x.o.ihtiyac;
-          var t = 'ihtiyaç ' + nf(x.o.ihtiyac) + ' · depo ' + nf(x.o.depo) + ' · yoldaki ' + nf(x.o.yoldaki) +
-            ' · gelen ' + nf(gelen) + ' · giden ' + nf(giden) + ' · karşılama %' + nf(x.o.karsilama);
-          return '<td class="num' + (x.v ? '' : ' zero') + '" title="' + esc(t) + '">' + (x.v ? nf(x.v) : '') + '</td>';
-        }).join('') +
-        '<td class="num tot">' + nf(sum) + '</td></tr>';
+      var cls = 'sp-row' + (r.grey ? ' grey-sku' : '') + (r.lansman && !r.grey ? ' sp-l' : '');
+      var html = '<tr class="' + cls + '">' +
+        '<td' + stickyAttr(0, 'sp-durum') + '>' + esc(r.durum || '') + '</td>' +
+        '<td' + stickyAttr(1, 'sp-c') + '>' + esc(r.tarih || '') + '</td>' +
+        '<td' + stickyAttr(2, 'sp-c') + '>' + esc(r.aks || '') + '</td>' +
+        '<td' + stickyAttr(3, 'sp-urun') + ' title="' + esc(r.urun) + '">' + esc(r.urun) + '</td>' +
+        '<td' + stickyAttr(4, 'sp-c') + '>' + esc(r.cinsiyet || '') + '</td>' +
+        '<td' + stickyAttr(5, 'sp-c') + '>' + esc(r.barkod1 || '') + '</td>' +
+        '<td' + stickyAttr(6, 'sp-ref') + '>' + esc(r.ref) + '</td>' +
+        '<td class="sp-c">' + esc(r.barkod2 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.referans2 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.bayiDurum || '') + '</td>' +
+        '<td class="sp-c sp-abc abc-' + esc(r.abcH1 || '-') + '">' + esc(r.abcH1 || '-') + '</td>' +
+        '<td class="sp-c sp-abc abc-' + esc(r.abcH2 || '-') + '">' + esc(r.abcH2 || '-') + '</td>' +
+        '<td class="num">' + money(r.exwork) + '</td>' +
+        '<td class="sp-c">' + esc(r.testerBarkod1 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.testerRef1 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.testerBarkod2 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.testerRef2 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.testerBarkod3 || '') + '</td>' +
+        '<td class="sp-c">' + esc(r.testerRef3 || '') + '</td>' +
+        '<td class="num">' + money(r.testerExwork) + '</td>';
+      for (var m = 1; m <= 12; m++) {
+        var mv = (r.m || {})[m] || {};
+        KEYS.forEach(function (x, j) {
+          var v = mv[x.k] || 0;
+          var t = (tot[m] = tot[m] || {});
+          if (x.k !== 'depo' && x.k !== 'tDepo') t[x.k] = (t[x.k] || 0) + v;
+          else t[x.k] = (t[x.k] || 0) + v;
+          var c = 'num' + (j === 0 ? ' sp-msep' : '') + (x.c.yd ? ' sp-yd' : '') + (x.euro ? ' sp-eur' : '') +
+            (x.k === 'sip' ? ' sp-sip' : '') + (x.k === 'fc' ? ' sp-fc' : '');
+          if (x.k === 'yd' || x.k === 'ydE') {
+            // YD Karşılama: yüklenen dosyadan; siparişin altında kalırsa kırmızı
+            if (!mv.ydSet) { html += '<td class="' + c + ' sp-yd-empty">-</td>'; return; }
+            var eksik = mv.yd < (mv.sip || 0);
+            var tt = 'Sipariş ' + nf(mv.sip || 0) + ' · karşılanan ' + nf(mv.yd) +
+              (mv.sip ? ' (%' + Math.round(mv.yd / mv.sip * 100) + ')' : '');
+            html += '<td class="' + c + ' sp-yd-set' + (eksik ? ' sp-yd-short' : '') + '" title="' + esc(tt) + '">' +
+              (x.euro ? money(v) : nf(v)) + '</td>';
+            return;
+          }
+          html += '<td class="' + c + '">' + (x.euro ? money(v) : cnt(v)) + '</td>';
+        });
+      }
+      var dv = devirSinif(r);
+      OZET.forEach(function (o, j) {
+        var v = (r.ozet || {})[o.k] || 0;
+        if (o.devir || o.yeter) {
+          if (o.devir) { totOzet.ortSiRaw = (totOzet.ortSiRaw || 0) + ((r.ozet || {}).ortSiRaw || 0); }
+          var txt = !dv ? '-' : (o.devir
+            ? (dv.t === 'Lansman' ? '' : '%' + dec(v) + ' ') + '<span class="sp-dv-tag">' + dv.t + '</span>'
+            : (v ? dec(v) + ' ay' : (dv.t === 'Lansman' ? '-' : '∞')));
+          html += '<td class="num sp-dv ' + (dv ? dv.cls : '') + '"' + (dv ? ' title="Depo ' + nf((r.ozet || {}).depo) +
+            ' · aylık ort. SI ' + dec((r.ozet || {}).ortSiRaw) + '"' : '') + '>' + txt + '</td>';
+          return;
+        }
+        totOzet[o.k] = (totOzet[o.k] || 0) + v;
+        html += '<td class="num' + (j === 0 ? ' sp-osep' : '') + (o.cls ? ' ' + o.cls : '') + '">' + (o.dec ? dec(v) : cnt(v)) + '</td>';
+      });
+      body += html + '</tr>';
     });
-    var head = '<tr><th class="ref">Referans</th><th class="urun">Ürün</th>' + monthHead() + '<th class="num">Toplam</th></tr>';
-    gridEl.innerHTML = '<table class="grid-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
-    if (rowCountEl) rowCountEl.textContent = nf(shown) + ' ürün · aylık sipariş adedi (hücre üstüne gelince ihtiyaç/depo/karşılama)';
+
+    // Başlık: 1) ay bandı  2) kolon grupları  3) ADET / EURO  4) TOPLAM (Excel 5. satır)
+    var h1 = '', h2 = '', h3 = '', h4 = '';
+    STICKY.forEach(function (c, i) { h1 += '<th rowspan="3"' + stickyAttr(i) + '>' + c.l + '</th>'; });
+    META.forEach(function (l) { h1 += '<th rowspan="3" class="sp-meta-h">' + l + '</th>'; });
+    for (var mm = 1; mm <= 12; mm++) {
+      h1 += '<th colspan="' + BLOK_W + '" class="sp-month ' + (mm % 2 ? 'sp-month-a' : 'sp-month-b') + '"><span class="sp-month-lbl" style="left:' + (left + 10) + 'px">' + AY_ADI[mm - 1].toLocaleUpperCase('tr-TR') + '</span></th>';
+      BLOK.forEach(function (c, j) {
+        var hc = (j === 0 ? ' sp-msep' : '') + (c.yd ? ' sp-yd-h' : '') + (c.tester ? ' sp-t-h' : '');
+        if (c.single) h2 += '<th rowspan="2" class="sp-sub' + hc + '">' + (c.k === 'fc' ? AY_ADI[mm - 1] + ' ayı<br>' : '') + c.l + '</th>';
+        else {
+          h2 += '<th colspan="2" class="sp-sub' + hc + '">' + AY_ADI[mm - 1] + ' ' + c.l + '</th>';
+          h3 += '<th class="sp-ae' + (c.yd ? ' sp-yd-h' : '') + '">ADET</th><th class="sp-ae' + (c.yd ? ' sp-yd-h' : '') + '">EURO</th>';
+        }
+      });
+    }
+    h1 += '<th colspan="' + OZET.length + '" class="sp-month sp-ozet-h">ÖZET</th>';
+    OZET.forEach(function (o, j) {
+      h2 += '<th rowspan="2" class="sp-sub' + (j === 0 ? ' sp-osep' : '') + (o.cls ? ' ' + o.cls + '-h' : '') + '">' + o.l + '</th>';
+    });
+    // TOPLAM satırı
+    h4 += '<th' + stickyAttr(0, 'sp-tot-l') + '></th><th' + stickyAttr(1, 'sp-tot-l') + '></th><th' + stickyAttr(2, 'sp-tot-l') + '></th>' +
+      '<th' + stickyAttr(3, 'sp-tot-l') + '>TOPLAM</th><th' + stickyAttr(4, 'sp-tot-l') + '></th><th' + stickyAttr(5, 'sp-tot-l') + '></th><th' + stickyAttr(6, 'sp-tot-l') + '></th>' +
+      '<th colspan="' + META.length + '" class="sp-tot"></th>';
+    for (var tm = 1; tm <= 12; tm++) {
+      KEYS.forEach(function (x, j) {
+        var v = (tot[tm] || {})[x.k] || 0;
+        h4 += '<th class="sp-tot num' + (j === 0 ? ' sp-msep' : '') + '">' + (x.euro ? money(v) : cnt(v)) + '</th>';
+      });
+    }
+    OZET.forEach(function (o, j) {
+      var v = totOzet[o.k] || 0;
+      if (o.devir || o.yeter) {
+        var dp = totOzet.depo ? (totOzet.ortSiRaw || 0) / totOzet.depo * 100 : 0;
+        var ay = totOzet.ortSiRaw ? totOzet.depo / totOzet.ortSiRaw : 0;
+        h4 += '<th class="sp-tot num">' + (o.devir ? (dp ? '%' + dec(dp) : '-') : (ay ? dec(ay) + ' ay' : '-')) + '</th>';
+        return;
+      }
+      h4 += '<th class="sp-tot num' + (j === 0 ? ' sp-osep' : '') + '">' + (o.dec ? dec(v) : cnt(v)) + '</th>';
+    });
+
+    // YD Karşılama dosya yükleme (her ay: 8'inde sipariş, ~1 hafta sonra yurt dışı dönüşü)
+    var ydUp = (state.data.siparisMeta && state.data.siparisMeta.ydUploads) || {};
+    if (!spYdMonth) {
+      spYdMonth = 1;
+      for (var um = 1; um <= 12; um++) { if (!ydUp[um]) { spYdMonth = um; break; } }
+    }
+    var ydDone = Object.keys(ydUp).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (k) { return AY_ADI[k - 1] + ' (' + nf((ydUp[k] && ydUp[k].urun) || 0) + ' ürün)'; });
+    var ydBar =
+      '<div class="sp-yd-bar">' +
+        '<div class="sp-yd-title">YD Karşılama yükle<span>Yurt dışının siparişe karşılık gönderebileceği adet</span></div>' +
+        '<label>Sipariş ayı<select id="sp-yd-month">' + AY_ADI.map(function (a, i) {
+          return '<option value="' + (i + 1) + '"' + (i + 1 === spYdMonth ? ' selected' : '') + '>' + a + (ydUp[i + 1] ? ' ✓' : '') + '</option>';
+        }).join('') + '</select></label>' +
+        '<label>Dosya<input id="sp-yd-file" type="file" accept=".xlsx,.xls,.csv"></label>' +
+        '<button type="button" id="sp-yd-btn" class="btn btn-dark">YD Karşılama işle</button>' +
+        '<div class="sp-yd-info" id="sp-yd-info">' +
+          (ydDone.length ? 'Yüklü: ' + esc(ydDone.join(', ')) : 'Henüz yüklenmedi · kolonlar: Referans (ya da Barkod), Karşılanan Adet, isteğe bağlı Birim Fiyat') +
+        '</div>' +
+      '</div>';
+
+    gridEl.innerHTML =
+      '<div class="lansman-chrome"><div class="bayi-logo">ARCON <span class="bayi-star" aria-hidden="true">★</span></div>' + ydBar + '</div>' +
+      '<div class="sp-wrap"><table class="sp-sheet"><thead>' +
+      '<tr>' + h1 + '</tr><tr>' + h2 + '</tr><tr>' + h3 + '</tr><tr class="sp-tot-row">' + h4 + '</tr>' +
+      '</thead><tbody>' + body + '</tbody></table></div>';
+    if (rowCountEl) rowCountEl.textContent = nf(shown) + ' ürün · aylık SI forecast, depo, sipariş, safety, YD karşılama, tester';
+    wireSiparisYd();
+  }
+
+  var spYdMonth = 0;
+  function wireSiparisYd() {
+    var sel = document.getElementById('sp-yd-month');
+    var fileEl = document.getElementById('sp-yd-file');
+    var btn = document.getElementById('sp-yd-btn');
+    var info = document.getElementById('sp-yd-info');
+    if (!sel || !btn) return;
+    sel.addEventListener('change', function () { spYdMonth = Number(sel.value); });
+    btn.addEventListener('click', function () {
+      var f = fileEl && fileEl.files && fileEl.files[0];
+      if (!f) { info.textContent = 'Önce YD Karşılama dosyasını seçin.'; info.className = 'sp-yd-info is-err'; return; }
+      var fd = new FormData();
+      fd.append('yd', f);
+      fd.append('month', sel.value);
+      btn.disabled = true;
+      info.textContent = 'Yükleniyor…';
+      info.className = 'sp-yd-info';
+      var jobId = state.jobId;
+      fetch('/api/jobs/' + encodeURIComponent(jobId) + '/yd', { method: 'POST', body: fd })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.body.ok) throw new Error((res.body && res.body.error) || 'Yükleme başarısız');
+          var yd = res.body.yd || {};
+          var msg = AYLAR[(yd.months && yd.months[0] || Number(sel.value)) - 1] + ': ' + nf(yd.matched) + ' ürün yazıldı' +
+            (yd.prices ? ' · ' + nf(yd.prices) + ' birim fiyat' : '') +
+            (yd.unmatched && yd.unmatched.length ? ' · eşleşmeyen ' + yd.unmatched.length + ': ' + yd.unmatched.slice(0, 5).join(', ') + (yd.unmatched.length > 5 ? '…' : '') : '');
+          if (res.body.downloadUrl && downloadEl) downloadEl.href = res.body.downloadUrl;
+          return fetch('/api/jobs/' + encodeURIComponent(jobId) + '/sheet/' + encodeURIComponent('SİPARİŞ'))
+            .then(function (r) { return r.json(); })
+            .then(function (b) {
+              state.data.siparis = b.siparis;
+              state.data.siparisMeta = b.siparisMeta || null;
+              spYdMonth = 0;
+              render();
+              var i2 = document.getElementById('sp-yd-info');
+              if (i2) { i2.textContent = msg; i2.className = 'sp-yd-info is-ok'; }
+            });
+        })
+        .catch(function (e) {
+          info.textContent = e.message || String(e);
+          info.className = 'sp-yd-info is-err';
+        })
+        .then(function () { btn.disabled = false; });
+    });
   }
 
   // ---- SİP. ÖZET (POSM / sipariş özeti) ----

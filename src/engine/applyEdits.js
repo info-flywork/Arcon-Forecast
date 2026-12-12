@@ -1,7 +1,11 @@
 'use strict';
 
-const { buildLansmanPlan } = require('./lansman');
-const { buildSiparis } = require('./siparis');
+const { fillActualCiroFromAdet } = require('./bayiForecast');
+
+const { buildLansmanPlan, replenishByMonth } = require('./lansman');
+const { applySipOzetLansman } = require('./lansmanSource');
+const { resolveAbc, computePeriodAbc } = require('./abcPareto');
+const { buildSiparis, buildSiparisSalesHistory } = require('./siparis');
 const { buildPriceCalendar } = require('./pricing');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { keyMatch } = require('./indexCalc');
@@ -56,15 +60,76 @@ function priceFor(pricesByRef, key, month, product) {
   return { psf, whs };
 }
 
+/**
+ * Fiyat değişen ürünlerin forecast cirolarını mevcut adetlerden yeniden hesaplar
+ * (adetlere / manuel forecast girişlerine dokunmaz).
+ */
+function repriceRows(result, refs, cfg = {}) {
+  const soToDiscount =
+    cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount;
+  const siToDiscount =
+    cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
+  for (const bayi of Object.keys(result.bayiForecasts || {})) {
+    for (const row of result.bayiForecasts[bayi]) {
+      const key = productKey(row.product);
+      if (!refs.has(key) && !refs.has(String(row.product.barkod1 || '').trim())) continue;
+      for (let m = 1; m <= 12; m++) {
+        const mon = row.months[m];
+        if (!mon) continue;
+        const { psf, whs } = priceFor(result.pricesByRef, key, m, row.product);
+        mon.soForecastCiro = soToForecast(mon.soForecast || 0, psf, soToDiscount);
+        mon.siForecastCiro = siToForecast(mon.siForecast || 0, whs, siToDiscount);
+      }
+    }
+  }
+}
+
+/** Lansman planını güncel fiyat takvimi ve manuel bayi/ay SI düzeltmeleriyle kurar. */
+function rebuildLansmanPlans(result, inputs) {
+  return buildLansmanPlan(
+    result.catalog,
+    (inputs && inputs.lansman) || [],
+    (inputs && inputs.noktalar) || [],
+    result.config || {},
+    {
+      pricesByRef: result.pricesByRef || {},
+      siOverrides: (inputs && inputs.lansmanSiOverrides) || {},
+      ratioOverrides: (inputs && inputs.lansmanRatioOverrides) || {},
+      bayiRatioOverrides: (inputs && inputs.lansmanBayiRatioOverrides) || {}
+    }
+  );
+}
+
 function rebuildDerived(result, inputs) {
   const cfg = result.config;
+  fillActualCiroFromAdet(result.bayiForecasts, cfg || {});
   result.siparis = buildSiparis(
     result.catalog,
     result.bayiForecasts,
     result.lansmanPlans,
     (inputs && inputs.stok) || [],
-    cfg
+    cfg,
+    { ydKarsilama: (inputs && inputs.ydKarsilama) || {}, exworkByRef: (inputs && inputs.exworkByRef) || {} }
   );
+  // SİPARİŞ sağ bölge (2025/2026 SO/SI) — düzenlemelerden sonra kaybolmasın
+  if (!result.siparisHistory && inputs && (inputs.indexData || inputs.indexDataSi)) {
+    const hist = buildSiparisSalesHistory(result.catalog, inputs.indexData || [], inputs.indexDataSi || [], cfg);
+    result.siparisHistory = {};
+    for (const [k, v] of hist) result.siparisHistory[k] = v;
+  }
+  for (const item of result.siparis) {
+    const key = item.product.referans1 || item.product.barkod1;
+    item.salesHistory = (result.siparisHistory && result.siparisHistory[key]) || null;
+  }
+  // SİPARİŞ: ABC (Ocak–Haziran) / (Temmuz–Aralık) — base yıl satış cirosundan
+  if (inputs && (inputs.so2026 || inputs.si2026)) {
+    const cfgAbc = { ...cfg, bayiler: cfg.bayiler || Object.keys(result.bayiForecasts || {}) };
+    const sales = { so2026: inputs.so2026 || [], si2026: inputs.si2026 || [] };
+    result.abcPeriods = {
+      h1: computePeriodAbc(result.catalog, sales, cfgAbc, 1, 6),
+      h2: computePeriodAbc(result.catalog, sales, cfgAbc, 7, 12)
+    };
+  }
   result.total = buildTotal(result.bayiForecasts, result.lansmanPlans, result.pricesByRef);
   result.ozet = buildOzet(result.bayiForecasts, result.lansmanPlans, result.pricesByRef);
 }
@@ -214,14 +279,152 @@ function applyEdits(job, edits = {}) {
       if (byRef.has(key)) row.lansmanTarihi = byRef.get(key);
     }
     inputs.lansman = lansmanRows;
+    // Elle girilen tarih SİP. ÖZET'teki OCD'nin önüne geçer (ürün gecikirse)
+    const ov = { ...(inputs.lansmanTarihOverrides || {}) };
+    for (const [ref, tarih] of byRef.entries()) {
+      if (tarih) ov[ref] = tarih;
+      else delete ov[ref];
+    }
+    inputs.lansmanTarihOverrides = ov;
     job.inputs = inputs;
 
-    result.lansmanPlans = buildLansmanPlan(
-      result.catalog,
-      inputs.lansman || [],
-      inputs.noktalar || [],
-      result.config
-    );
+    result.lansmanPlans = rebuildLansmanPlans(result, inputs);
+  }
+
+  // Lansman ilk fiyatı (manuel): fiyat belli olmadığı için kullanıcı girer;
+  // sonraki aylar aynı fiyat, zam ayında zam oranıyla çarpılır.
+  const lansmanPriceEdits = edits.lansmanPrices || [];
+  const repriceRefs = new Set();
+  if (lansmanPriceEdits.length) {
+    const map = { ...(inputs.lansmanPrices || {}) };
+    for (const e of lansmanPriceEdits) {
+      const ref = String(e.ref || '').trim();
+      if (!ref) continue;
+      const psf = Number(String(e.psf == null ? '' : e.psf).replace(',', '.'));
+      const whs = Number(String(e.whs == null ? '' : e.whs).replace(',', '.'));
+      const entry = {
+        psf: Number.isFinite(psf) && psf > 0 ? psf : 0,
+        whs: Number.isFinite(whs) && whs > 0 ? whs : 0
+      };
+      if (!entry.psf && !entry.whs) delete map[ref];
+      else map[ref] = entry;
+      const product = (result.catalog || []).find(
+        (p) => productKey(p) === ref || String(p.barkod1 || '').trim() === ref
+      );
+      if (product) {
+        product.lansmanPsf = entry.psf;
+        product.lansmanWhs = entry.whs;
+        repriceRefs.add(productKey(product));
+      }
+    }
+    inputs.lansmanPrices = map;
+    job.inputs = inputs;
+  }
+  // Minimum dağıtılacak adet / mağaza (manuel, yurt dışı ekibinin isteği)
+  const lansmanMinEdits = edits.lansmanMins || [];
+  if (lansmanMinEdits.length) {
+    const map = { ...(inputs.lansmanMins || {}) };
+    for (const e of lansmanMinEdits) {
+      const ref = String(e.ref || '').trim();
+      if (!ref) continue;
+      const v = Number(String(e.min == null ? '' : e.min).replace(',', '.'));
+      const val = Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+      if (val) map[ref] = val;
+      else delete map[ref];
+      const product = (result.catalog || []).find(
+        (p) => productKey(p) === ref || String(p.barkod1 || '').trim() === ref
+      );
+      if (product) product.lansmanMinAdet = val;
+    }
+    inputs.lansmanMins = map;
+    job.inputs = inputs;
+    result.lansmanPlans = rebuildLansmanPlans(result, inputs);
+  }
+
+  // Lansman sonrası aylık SI: bayi × ay manuel düzeltme (boş → otomatik tahmine döner)
+  const lansmanSiEdits = edits.lansmanSi || [];
+  const replenishEdit = edits.lansmanReplenishRatio;
+  const ratioEdits = edits.lansmanRatios || [];
+  if (ratioEdits.length) {
+    // Ürüne (TOTAL) ya da bayiye özel aylık oran (%); boş → varsayılana / TOTAL'e döner
+    // { ref, reset: true } → ürünün bütün özel oranları silinir
+    const ro = JSON.parse(JSON.stringify(inputs.lansmanRatioOverrides || {}));
+    const bro = JSON.parse(JSON.stringify(inputs.lansmanBayiRatioOverrides || {}));
+    for (const e of ratioEdits) {
+      const ref = String(e.ref || '').trim();
+      if (!ref) continue;
+      if (e.reset) { delete ro[ref]; delete bro[ref]; continue; }
+      const month = Number(e.month);
+      if (!(month >= 1 && month <= 12)) continue;
+      const raw = e.pct == null ? '' : String(e.pct).trim().replace(',', '.');
+      const v = Number(raw);
+      const bayi = String(e.bayi || '').trim().toLocaleUpperCase('tr-TR');
+      if (bayi && bayi !== 'TOTAL') {
+        if (!bro[ref]) bro[ref] = {};
+        if (!bro[ref][bayi]) bro[ref][bayi] = {};
+        if (raw === '') delete bro[ref][bayi][month];
+        else if (Number.isFinite(v) && v >= 0) bro[ref][bayi][month] = v / 100;
+        if (!Object.keys(bro[ref][bayi]).length) delete bro[ref][bayi];
+        if (!Object.keys(bro[ref]).length) delete bro[ref];
+      } else {
+        if (!ro[ref]) ro[ref] = {};
+        if (raw === '') delete ro[ref][month];
+        else if (Number.isFinite(v) && v >= 0) ro[ref][month] = v / 100;
+        if (!Object.keys(ro[ref]).length) delete ro[ref];
+      }
+    }
+    inputs.lansmanRatioOverrides = ro;
+    inputs.lansmanBayiRatioOverrides = bro;
+  }
+  if (lansmanSiEdits.length || replenishEdit != null || ratioEdits.length) {
+    const ov = JSON.parse(JSON.stringify(inputs.lansmanSiOverrides || {}));
+    for (const e of lansmanSiEdits) {
+      const ref = String(e.ref || '').trim();
+      const bayi = String(e.bayi || '').trim().toLocaleUpperCase('tr-TR');
+      const month = Number(e.month);
+      if (!ref || !bayi || !(month >= 1 && month <= 12)) continue;
+      const raw = e.adet == null ? '' : String(e.adet).trim();
+      if (!ov[ref]) ov[ref] = {};
+      if (!ov[ref][bayi]) ov[ref][bayi] = {};
+      if (raw === '') {
+        delete ov[ref][bayi][month];
+        if (!Object.keys(ov[ref][bayi]).length) delete ov[ref][bayi];
+        if (!Object.keys(ov[ref]).length) delete ov[ref];
+      } else {
+        const v = Number(raw.replace(',', '.'));
+        ov[ref][bayi][month] = Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+      }
+    }
+    inputs.lansmanSiOverrides = ov;
+    if (replenishEdit != null && replenishEdit !== '') {
+      // Tek sayı (tüm aylar) ya da { ay: oran } — ay bazlı oran mevcut aylara yazılır
+      const cur = replenishByMonth(cfg.lansmanReplenishRatio ?? 0.1);
+      if (typeof replenishEdit === 'object') {
+        for (const [mk, rv] of Object.entries(replenishEdit)) {
+          const m = Number(mk);
+          const r = Number(String(rv).replace(',', '.'));
+          if (m >= 1 && m <= 12 && Number.isFinite(r) && r >= 0) cur[m] = r;
+        }
+      } else {
+        const r = Number(String(replenishEdit).replace(',', '.'));
+        if (Number.isFinite(r) && r >= 0) for (let m = 1; m <= 12; m++) cur[m] = r;
+      }
+      cfg.lansmanReplenishRatio = cur;
+    }
+    job.inputs = inputs;
+    result.config = cfg;
+    result.lansmanPlans = rebuildLansmanPlans(result, inputs);
+  }
+
+  // Lansman tarihi değişince manuel fiyatın başladığı ay da değişir
+  for (const e of lansmanEdits) {
+    const ref = String(e.ref || '').trim();
+    if (ref) repriceRefs.add(ref);
+  }
+  if (repriceRefs.size) {
+    result.pricesByRef = buildPriceCalendar(result.catalog, cfg);
+    repriceRows(result, repriceRefs, cfg);
+    result.lansmanPlans = rebuildLansmanPlans(result, inputs);
   }
 
   // Zam değişimi → fiyat takvimini yeniden kur, tüm forecast cirolarını güncelle.
@@ -253,6 +456,8 @@ function applyEdits(job, edits = {}) {
         recalculateRowFromIndex(row, idx, newPrices, cfg, opts);
       }
     }
+    // Lansman T/O ay fiyatıyla hesaplanır → zam değişince yeniden kur
+    result.lansmanPlans = rebuildLansmanPlans(result, inputs);
   }
 
   // YTD forecast totals may drift after forecast overrides — refresh ytd soForecast/siForecast
@@ -387,4 +592,99 @@ function applySellOutUpload(job, opts = {}) {
   };
 }
 
-module.exports = { applyEdits, applySellOutUpload };
+/**
+ * Diskten yüklenen (eski hesapla kaydedilmiş) canlı çalışmada fiyat takvimini
+ * güncel kurallarla yeniden kurar; yalnızca lansman ürünlerinin cirolarını günceller.
+ */
+function refreshLansmanPricing(job) {
+  const result = job && job.result;
+  if (!result || job.readOnly || !Array.isArray(result.catalog) || !result.bayiForecasts) return false;
+  const cfg = result.config || {};
+  const refs = new Set();
+  // Lansman dağıtımı güncel kurallarla (SİP. ÖZET kaynağı, yıl kontrolü, manuel WHS) yeniden kurulur
+  const inputs = job.inputs || {};
+  if (!inputs.sipOzet && result.raw && result.raw.sipOzet) inputs.sipOzet = result.raw.sipOzet;
+  if (!inputs.so2026 && result.raw) inputs.so2026 = result.raw.so2026;
+  if (!inputs.si2026 && result.raw) inputs.si2026 = result.raw.si2026;
+  // Kayıtlı çalışmada yeni ürün eklenmez (bayi satırları yok); sadece tarih / adet / durum
+  const src = applySipOzetLansman(result.catalog, inputs, { addMissing: false });
+  inputs.lansman = src.lansmanRows;
+  job.inputs = inputs;
+  result.lansmanSource = src.stats;
+  result.pricesByRef = buildPriceCalendar(result.catalog, cfg);
+  for (const [key, row] of Object.entries(result.pricesByRef)) {
+    if (row.lansman || row.manualLansman) refs.add(key);
+  }
+  result.lansmanPlans = rebuildLansmanPlans(result, inputs);
+  if (refs.size) repriceRows(result, refs, cfg);
+  refreshAbcBasis(result, inputs);
+  rebuildDerived(result, inputs);
+  return true;
+}
+
+/** Eski (ADET bazlı) ABC'li çalışmalar: Pareto'yu CİRO bazlı yeniden hesaplar (sadece etiket). */
+function refreshAbcBasis(result, inputs) {
+  if (result.abc && result.abc.basis === 'so-ciro') return;
+  const cfg = { ...(result.config || {}) };
+  if (!cfg.bayiler) cfg.bayiler = Object.keys(result.bayiForecasts || {});
+  const info = resolveAbc(result.catalog, { so2026: inputs.so2026 || [], si2026: inputs.si2026 || [] }, cfg);
+  const overall = info.overall || {};
+  for (const bayi of Object.keys(result.bayiForecasts || {})) {
+    const map = (info.byBayi && info.byBayi[bayi]) || {};
+    for (const row of result.bayiForecasts[bayi] || []) {
+      const p = row.product || {};
+      const key = p.referans1 || p.barkod1;
+      if (key && overall[key]) p.abc = overall[key];
+      row.abc = (key && map[key]) || p.abc || 'C';
+    }
+  }
+  result.abc = info.meta;
+}
+
+/**
+ * YD Karşılama dosyası: yurt dışının o ayın siparişine karşılık gönderebileceği adet.
+ * Satırlar ürüne eşlenir; o ayın eski YD verisi tamamen yenisiyle değişir.
+ * Dosyada birim fiyat varsa EXWORK olarak saklanır (EURO = adet × EXWORK).
+ * @returns {{month:number, matched:number, unmatched:string[], months:number[], prices:number}}
+ */
+function applyYdKarsilama(job, { rows, month }) {
+  const result = job.result;
+  const inputs = job.inputs || (job.inputs = {});
+  const byKey = new Map();
+  for (const p of result.catalog || []) {
+    const key = p.referans1 || p.barkod1;
+    if (!key) continue;
+    for (const k of [p.referans1, p.barkod1, p.referans2, p.barkod2]) {
+      const kk = String(k || '').trim();
+      if (kk && !byKey.has(kk)) byKey.set(kk, key);
+    }
+  }
+  const perMonth = {};
+  const unmatched = [];
+  let prices = 0;
+  inputs.exworkByRef = inputs.exworkByRef || {};
+  for (const r of rows) {
+    const key = byKey.get(r.referans) || byKey.get(r.barkod);
+    if (!key) { unmatched.push(r.referans || r.barkod); continue; }
+    const m = r.ay || month;
+    if (!(m >= 1 && m <= 12)) continue;
+    perMonth[m] = perMonth[m] || {};
+    perMonth[m][key] = (perMonth[m][key] || 0) + (Number(r.adet) || 0);
+    if (Number(r.fiyat) > 0) { inputs.exworkByRef[key] = Number(r.fiyat); prices++; }
+  }
+  inputs.ydKarsilama = inputs.ydKarsilama || {};
+  let matched = 0;
+  for (const [m, map] of Object.entries(perMonth)) {
+    inputs.ydKarsilama[m] = map;
+    matched += Object.keys(map).length;
+  }
+  inputs.ydUploads = inputs.ydUploads || {};
+  for (const m of Object.keys(perMonth)) {
+    inputs.ydUploads[m] = { at: new Date().toISOString(), urun: Object.keys(perMonth[m]).length };
+  }
+  result.ydUploads = inputs.ydUploads;
+  rebuildDerived(result, inputs);
+  return { month, matched, unmatched, months: Object.keys(perMonth).map(Number), prices };
+}
+
+module.exports = { applyEdits, applySellOutUpload, refreshLansmanPricing, applyYdKarsilama };

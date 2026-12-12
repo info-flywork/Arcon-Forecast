@@ -307,7 +307,36 @@ async function extractFromTemplate(templatePath) {
   return sheets;
 }
 
+/**
+ * YD Karşılama dosyası: yurt dışının siparişe karşılık gönderebileceği adet.
+ * Kolonlar: referans ve/veya barkod, karşılanan adet; isteğe bağlı ay ve birim fiyat (exwork).
+ */
+function mapYdKarsilama(rows) {
+  return rows.map((r) => {
+    const adetRaw = pick(r, [
+      'karşılanan adet', 'karsilanan adet', 'karşılama adet', 'karsilama adet', 'yd karşılama', 'yd karsilama',
+      'karşılanan', 'karsilanan', 'confirmed qty', 'confirmed', 'onaylanan', 'teyit', 'adet', 'qty', 'quantity', 'miktar'
+    ]);
+    const ayRaw = pick(r, ['ay', 'month']);
+    let ay = toInt(ayRaw);
+    if (!ay && ayRaw) {
+      const s = String(ayRaw).trim().toLocaleLowerCase('tr-TR');
+      const AY = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+      const i = AY.findIndex((a) => s.startsWith(a.slice(0, 3)));
+      if (i >= 0) ay = i + 1;
+    }
+    return {
+      referans: String(pick(r, ['referans-1', 'referans', 'ref', 'reference', 'sku', 'ürün kodu', 'urun kodu', 'material']) || '').trim(),
+      barkod: String(pick(r, ['barkod-1', 'barkod', 'barcode', 'ean']) || '').trim(),
+      adet: adetRaw === '' ? null : toNumber(adetRaw),
+      ay: ay >= 1 && ay <= 12 ? ay : null,
+      fiyat: toNumber(pick(r, ['exwork', 'birim fiyat', 'unit price', 'fiyat', 'price']))
+    };
+  }).filter((r) => (r.referans || r.barkod) && r.adet != null);
+}
+
 module.exports = {
+  mapYdKarsilama,
   loadTable,
   parseAllInputs,
   mapCatalog,

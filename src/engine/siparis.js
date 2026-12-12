@@ -51,7 +51,11 @@ function buildSiparisSalesHistory(catalog, indexData = [], indexDataSi = [], cfg
  * satışa göre ihtiyaç: avg monthly SO * 3 - depo (karşılaştırma)
  * karşılama: gelen / giden
  */
-function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) {
+function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}, extra = {}) {
+  // YD Karşılama: yurt dışının siparişe karşılık gönderdiği adet {ay: {ref: adet}} (dosyadan)
+  const yd = extra.ydKarsilama || {};
+  // Birim fiyat (EXWORK): YD dosyasından gelen fiyat > katalog exwork
+  const exworkByRef = extra.exworkByRef || {};
   const horizon = cfg.siparisHorizonMonths ?? DEFAULT_CONFIG.siparisHorizonMonths;
   const startMonth = cfg.siparisStartMonth || 1; // hangi aydan sipariş çalışıldığı
   const bayiler = Object.keys(bayiForecasts || {});
@@ -76,6 +80,7 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
       yoldaki: product.yoldaki || 0,
       testerStok: product.testerStok || 0
     };
+    const exwork = Number(exworkByRef[key]) || Number(product.exwork) || 0;
     const lans = lansmanByRef.get(key);
     // Lansman %20 depoda kalır → sipariş hesabında stoka eklenir
     const stok = {
@@ -133,12 +138,14 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}) 
         gelen,
         giden,
         karsilamaPct: Number.isFinite(karsilama) ? karsilama : 0,
-        safetyAdet: Math.round(siparisFc * 0.1)
+        safetyAdet: Math.round(siparisFc * 0.1),
+        ydAdet: yd[orderMonth] && yd[orderMonth][key] != null ? Number(yd[orderMonth][key]) : null
       };
     }
 
     return {
       product,
+      exwork,
       stok,
       months,
       orders,

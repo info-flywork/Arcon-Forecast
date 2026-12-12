@@ -122,6 +122,9 @@ const DEFAULT_CONFIG = {
   ytdEndMonth: 10,
   includeBoyner: false,
   lansmanRatio: 0.8, // %80 dağıt, %20 depoda
+  /** Lansman+2. aydan itibaren aylık SI tahmini = bayinin lansman dağıtımı × oran.
+   *  Oran ürün bazında girilir (LANSMAN → Oranlar); girilmeyen ay için varsayılan bu. */
+  lansmanReplenishRatio: 0.1,
   rafMinPerNokta: 4,
   /** Zam marka Excel'inden gelir; varsayılan tahmin */
   zam1: { month: 2, factor: 1.03 },

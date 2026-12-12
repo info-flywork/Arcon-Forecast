@@ -2,6 +2,7 @@
 
 const { BAYILER, DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { lansmanSplit, lansmanTo, TEMPLATE_CONSTANTS } = require('./formulas');
+const { lansmanMonthInYear } = require('./pricing');
 
 const TR_AY = {
   OCAK: 1, ŞUBAT: 2, SUBAT: 2, MART: 3, NİSAN: 4, NISAN: 4,
@@ -48,9 +49,30 @@ function bayiAllowed(product, bayi) {
 
 /**
  * Lansman adedinin %80'ini bayi/nokta bazlı dağıt; kalan %20 depoda kalır.
+ * Lansman ayından sonraki ay boş (bayinin elinde ürün var); +2. aydan Aralık'a kadar
+ * her ay otomatik tahmin = bayinin lansman dağıtımı × lansmanReplenishRatio.
+ * Her bayi/ay hücresi manuel düzenlenebilir (extra.siOverrides).
+ * @param {{ pricesByRef?: object, siOverrides?: object }} [extra]
  */
-function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
+/** Oran tek sayı (tüm aylar) ya da { 1..12: oran } olabilir → her zaman { 1..12 } */
+function replenishByMonth(v) {
+  const out = {};
+  const isObj = v && typeof v === 'object';
+  for (let m = 1; m <= 12; m++) {
+    const r = Number(isObj ? (v[m] != null ? v[m] : v[String(m)]) : v);
+    out[m] = Number.isFinite(r) && r >= 0 ? r : 0.1;
+  }
+  return out;
+}
+
+function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) {
   const ratio = cfg.lansmanRatio ?? DEFAULT_CONFIG.lansmanRatio;
+  const replenish = replenishByMonth(cfg.lansmanReplenishRatio ?? DEFAULT_CONFIG.lansmanReplenishRatio ?? 0.1);
+  // Lansman sonrası bayi adetleri yalnızca oranlardan gelir (elle adet girişi kaldırıldı)
+  const siOverrides = {};
+  const ratioOverrides = extra.ratioOverrides || {};
+  const bayiRatioOverrides = extra.bayiRatioOverrides || {};
+  const pricesByRef = extra.pricesByRef || {};
   const rafMinDefault = cfg.rafMinPerNokta ?? DEFAULT_CONFIG.rafMinPerNokta;
   const bayiler = cfg.bayiler || BAYILER.filter((b) => b !== 'BOYNER');
 
@@ -87,9 +109,32 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
     if (!adet && !isL && !product.lansmanTarihi && !(l && l.lansmanTarihi)) continue;
 
     const tarih = (l && l.lansmanTarihi) || product.lansmanTarihi;
-    const month = parseMonthFromDate(tarih) || 1;
+    // Yıl dikkate alınır: lansman forecast yılında değilse (ertelendi / geçen yıl çıktı)
+    // bu yıl lansman dağıtımı yok.
+    const fy = cfg.forecastYear || DEFAULT_CONFIG.forecastYear;
+    let month = 1;
+    if (tarih) {
+      month = lansmanMonthInYear(tarih, fy);
+      if (!month) continue;
+    }
+    // Aylık oranlar (lansman adedinin %'si): ürüne özel girilmişse o, yoksa varsayılan
+    //   lansman ayı → %80 (şirket kuralı), +1. ay → %0 (bayide ürün var), sonrası → genel oran
+    const prodRatio = ratioOverrides[key] || ratioOverrides[product.barkod1] || {};
+    const ratioByMonth = {};
+    const ratioManual = {};
+    for (let m = 1; m <= 12; m++) {
+      if (m < month) { ratioByMonth[m] = null; continue; }
+      // Lansman ayı her zaman otomatik: %80 bayi noktasına göre (elle değiştirilmez)
+      if (m === month) { ratioByMonth[m] = ratio; continue; }
+      const ov = prodRatio[m] != null ? prodRatio[m] : prodRatio[String(m)];
+      if (ov != null && Number.isFinite(Number(ov))) {
+        ratioByMonth[m] = Number(ov);
+        ratioManual[m] = true;
+      } else if (m === month + 1) ratioByMonth[m] = 0;
+      else ratioByMonth[m] = replenish[m];
+    }
     // Şablon: P = O*$P$8 (0.8) → dağıtılan / depo
-    const split = lansmanSplit(adet, ratio);
+    const split = lansmanSplit(adet, ratioByMonth[month]);
     const distributeTotal = split.distributeTotal;
     const depoKalan = split.depoKalan;
     const rafMin = (l && l.rafMin) || rafMinDefault;
@@ -119,39 +164,41 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
       }
     }
 
-    if (weightSum > 0 && distributeTotal > 0) {
-      let allocated = 0;
-      const entries = eligible.map((b) => ({
-        bayi: b,
-        raw: (weights[b] / weightSum) * distributeTotal
-      }));
-      // largest remainder
-      entries.forEach((e) => {
-        e.base = Math.floor(e.raw);
-        e.frac = e.raw - e.base;
-        allocated += e.base;
-      });
-      entries.sort((a, b) => b.frac - a.frac);
-      let rem = distributeTotal - allocated;
-      for (const e of entries) {
-        if (rem <= 0) break;
-        e.base += 1;
-        rem -= 1;
+    // Toplam adedi bayilere nokta × raf ağırlığıyla dağıt (largest remainder; ağırlık yoksa eşit)
+    function allocate(total) {
+      const out = {};
+      if (!(total > 0) || !eligible.length) return out;
+      if (weightSum > 0) {
+        let allocated = 0;
+        const entries = eligible.map((b) => ({ bayi: b, raw: (weights[b] / weightSum) * total }));
+        entries.forEach((e) => {
+          e.base = Math.floor(e.raw);
+          e.frac = e.raw - e.base;
+          allocated += e.base;
+        });
+        entries.sort((x, y) => y.frac - x.frac);
+        let rem = total - allocated;
+        for (const e of entries) {
+          if (rem <= 0) break;
+          e.base += 1;
+          rem -= 1;
+        }
+        for (const e of entries) out[e.bayi] = e.base;
+      } else {
+        const each = Math.floor(total / eligible.length);
+        let rem = total - each * eligible.length;
+        for (const b of eligible) {
+          out[b] = each + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem -= 1;
+        }
       }
-      for (const e of entries) {
-        byBayi[e.bayi] = e.base;
-        byBayiMonth[e.bayi][month] = e.base;
-      }
-    } else if (distributeTotal > 0 && eligible.length) {
-      // eşit böl
-      const each = Math.floor(distributeTotal / eligible.length);
-      let rem = distributeTotal - each * eligible.length;
-      for (const b of eligible) {
-        const v = each + (rem > 0 ? 1 : 0);
-        if (rem > 0) rem -= 1;
-        byBayi[b] = v;
-        byBayiMonth[b][month] = v;
-      }
+      return out;
+    }
+
+    const launchAlloc = allocate(distributeTotal);
+    for (const b of Object.keys(launchAlloc)) {
+      byBayi[b] = launchAlloc[b];
+      byBayiMonth[b][month] = launchAlloc[b];
     }
 
     // override
@@ -164,10 +211,51 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
       }
     }
 
-    // T/O: Unit * WHS * (1-I$3) — şablon BA…BJ
-    const whs = product.whs2026 || 0;
+    // Lansman sonrası aylar: toplam = lansman adedi × o ayın oranı, bayilere aynı ağırlıkla.
+    // Bayiye özel oran girilmişse o bayi: lansman adedi × bayinin nokta payı × bayi oranı
+    const bayiOv = bayiRatioOverrides[key] || bayiRatioOverrides[product.barkod1] || {};
+    const share = {};
+    for (const b of eligible) share[b] = weightSum > 0 ? weights[b] / weightSum : 1 / eligible.length;
+    const ratioByBayi = {};
+    const ratioBayiManual = {};
+    for (const b of bayiler) { ratioByBayi[b] = {}; ratioBayiManual[b] = {}; }
+    for (let m = month + 1; m <= 12; m++) {
+      const alloc = allocate(Math.round(adet * (ratioByMonth[m] || 0)));
+      for (const b of bayiler) {
+        const ob = bayiOv[b] || {};
+        const bv = ob[m] != null ? ob[m] : ob[String(m)];
+        const elig = eligible.indexOf(b) >= 0;
+        if (elig && bv != null && Number.isFinite(Number(bv))) {
+          ratioByBayi[b][m] = Number(bv);
+          ratioBayiManual[b][m] = true;
+          byBayiMonth[b][m] = Math.max(0, Math.round(adet * (share[b] || 0) * Number(bv)));
+        } else {
+          ratioByBayi[b][m] = elig ? ratioByMonth[m] : null;
+          byBayiMonth[b][m] = alloc[b] || 0;
+        }
+      }
+    }
+    // Manuel düzeltmeler (bayi × ay) her şeyin önüne geçer
+    const byBayiMonthManual = {};
+    const ov = siOverrides[key] || siOverrides[product.barkod1] || {};
+    for (const [b, months] of Object.entries(ov)) {
+      const bu = String(b).toLocaleUpperCase('tr-TR');
+      if (!byBayiMonth[bu]) continue;
+      byBayiMonthManual[bu] = {};
+      for (const [mk, v] of Object.entries(months || {})) {
+        const m = Number(mk);
+        if (!(m >= 1 && m <= 12)) continue;
+        byBayiMonth[bu][m] = Math.max(0, Math.round(Number(v) || 0));
+        byBayiMonthManual[bu][m] = true;
+      }
+    }
+
+    // T/O: Unit * WHS(ay) * (1-I$3) — ay fiyatı (zamlı), yoksa manuel ilk WHS / 2026 WHS
+    const whsFallback = Number(product.lansmanWhs) || product.whs2026 || 0;
+    const priceRow = pricesByRef[key];
     for (const b of bayiler) {
       for (let m = 1; m <= 12; m++) {
+        const whs = (priceRow && priceRow.whs && priceRow.whs[m]) || whsFallback;
         byBayiMonthTo[b][m] = lansmanTo(byBayiMonth[b][m], whs, siDisc);
       }
     }
@@ -176,17 +264,26 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}) {
       product,
       lansmanTarihi: tarih,
       lansmanAdet: adet,
-      ratio,
+      ratio, // lansman ayı: her zaman %80, bayi noktasına göre
       distributeTotal,
       depoKalan,
+      // Yurt dışı ekibinin istediği mağaza başına minimum adet (manuel)
+      minAdet: Number(product.lansmanMinAdet) || 0,
       month,
       byBayi,
       byBayiMonth,
-      byBayiMonthTo
+      byBayiMonthTo,
+      byBayiMonthManual,
+      replenishRatio: replenish,
+      ratioByMonth,
+      ratioManual,
+      ratioByBayi,
+      ratioBayiManual,
+      eligible
     });
   }
 
   return plans;
 }
 
-module.exports = { buildLansmanPlan, parseMonthFromDate, bayiAllowed };
+module.exports = { buildLansmanPlan, replenishByMonth, parseMonthFromDate, bayiAllowed };

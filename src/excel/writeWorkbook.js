@@ -1,10 +1,13 @@
 'use strict';
 
+const { mergeLansmanIntoRows } = require('../engine/lansmanMerge');
+
 const fs = require('fs');
 const path = require('path');
 const { AYLAR, PRODUCT_START_ROW, SECTIONS, LANSMAN, SIPARIS, PRICING, monthBlockStart } = require('./sheetMaps');
 const { loadTemplate, getTemplatePath } = require('./loadTemplate');
 const { isGrey, sortAktifThenGrey } = require('../engine/greyStock');
+const { filterSipOzetLansman } = require('../engine/sipOzetFilter');
 const {
   indexRatio,
   siparisEuro,
@@ -351,22 +354,58 @@ function fillTotal(ws, totalRows, bayiForecasts) {
 function fillLansman(ws, plans, bayiler) {
   if (!ws) return;
   ws.getCell(8, 16).value = 0.8;
-  const refMap = buildRefRowMap(ws);
-  let appendAt = nextFreeRow(ws);
+  // Eski açıklama yazısı kaldırıldı
+  if (String(ws.getCell(3, 6).value || '').toLocaleLowerCase('tr-TR').indexOf('lansmanlarda') >= 0) {
+    ws.getCell(3, 6).value = null;
+  }
+
+  // Sadece lansman ürünleri yazılır: şablondaki bütün ürün satırları temizlenir,
+  // lansman ürünleri COMM LINE grup başlıklarıyla birlikte 10. satırdan itibaren sıralanır.
+  const groupTplRow = PRODUCT_START_ROW - 1; // şablon: grup başlığı (turuncu)
+  const prodTplRow = PRODUCT_START_ROW; // şablon: ürün satırı
+  const lastCol = Math.max(ws.columnCount || 0, 280);
+  const copyStyle = (r) => {
+    const out = [];
+    for (let c = 1; c <= lastCol; c++) out[c] = JSON.parse(JSON.stringify(ws.getCell(r, c).style || {}));
+    return out;
+  };
+  const groupStyle = copyStyle(groupTplRow);
+  const prodStyle = copyStyle(prodTplRow);
+  const lastRow = Math.max(ws.rowCount || 0, PRODUCT_START_ROW);
+  for (let r = groupTplRow; r <= lastRow; r++) {
+    for (let c = 1; c <= lastCol; c++) {
+      const cell = ws.getCell(r, c);
+      cell.value = null;
+      cell.style = JSON.parse(JSON.stringify(prodStyle[c] || {}));
+    }
+  }
+  const lansmanPlans = (plans || []).filter((pl) => {
+    const p = pl.product || {};
+    return (p.referans1 || p.barkod1) && (isLansmanDurum(p) || pl.distributeTotal > 0);
+  });
+  const rowOf = new Map();
+  let cursor = groupTplRow;
+  let lastLine = null;
+  for (const pl of lansmanPlans) {
+    const p = pl.product || {};
+    const line = String(p.commLine || p.productHierarchy || 'DİĞER').trim() || 'DİĞER';
+    if (line !== lastLine) {
+      lastLine = line;
+      for (let c = 1; c <= lastCol; c++) ws.getCell(cursor, c).style = JSON.parse(JSON.stringify(groupStyle[c] || {}));
+      ws.getCell(cursor, 6).value = line;
+      cursor++;
+    }
+    rowOf.set(pl, cursor++);
+  }
 
   // Şablon: TOTAL Q/AC, sonra her bayi UNIT + T/O (12’şer ay)
   const bayiStarts = { ...LANSMAN.bayiUnitStarts };
   const toOff = LANSMAN.bayiToOffset || 12;
 
-  for (const plan of plans || []) {
+  for (const plan of lansmanPlans) {
     const p = plan.product || {};
-    const key = p.referans1 || p.barkod1;
-    if (!key) continue;
-    let row = refMap.get(String(key).trim());
-    if (!row) {
-      row = appendAt++;
-      refMap.set(String(key).trim(), row);
-    }
+    const row = rowOf.get(plan);
+    if (!row) continue;
     writeProductMeta(ws, row, p);
     if (isLansmanDurum(p) || plan.lansmanAdet) styleLansmanRow(ws, row);
     ws.getCell(row, 2).value = plan.lansmanTarihi || p.lansmanTarihi || '';
@@ -434,12 +473,18 @@ function fillPricing(ws, catalog, pricesByRef, cfg) {
     writeProductMeta(ws, row, p);
     const prices = pricesByRef[key] || { psf: {}, whs: {} };
     ws.getCell(row, 15).value = num(p.psf2026);
-    for (let m = 1; m <= 12; m++) ws.getCell(row, 15 + m).value = num(prices.psf[m]);
+    // Lansman ürünü: lansman ayından önce fiyat yazılmaz (boş hücre)
+    const preLaunch = (m) => !!(prices.lansman && (!prices.lansmanStart || m < prices.lansmanStart));
+    for (let m = 1; m <= 12; m++) {
+      ws.getCell(row, 15 + m).value = preLaunch(m) ? null : num(prices.psf[m]);
+    }
     // WHS 2026 + Ocak…Aralık (AD–AO)
     ws.getCell(row, 29).value = num(p.whs2026);
     for (let m = 1; m <= 12; m++) {
       const v = prices.whs[m];
-      ws.getCell(row, 29 + m).value = v != null && v !== '' ? num(v) : num(p.whs2026);
+      ws.getCell(row, 29 + m).value = preLaunch(m)
+        ? null
+        : (v != null && v !== '' ? num(v) : num(p.whs2026));
     }
 
     // AW/AX/AY — şablon: TSF=AY/1.2/1.4, AX=AY/$AX$5
@@ -655,8 +700,10 @@ function fillSiparis(ws, siparis) {
 
     // Şablon: Adet kolonları + EURO = Adet * $N / $U (exwork)
     const depo = num(item.stok && item.stok.depoStok);
-    const exwork = num(p.exwork != null ? p.exwork : p.psf2026);
-    const testerEx = num(p.testerExwork != null ? p.testerExwork : exwork);
+    // Birim fiyat = EXWORK (YD dosyasından ya da katalogdan); şablonda N kolonu
+    const exwork = num(item.exwork != null ? item.exwork : p.exwork);
+    const testerEx = num(p.testerExwork) || exwork;
+    if (exwork) ws.getCell(row, 14).value = exwork;
     const orders = item.orders || {};
     const monthFc = item.months || {};
     for (let i = 0; i < starts.length; i++) {
@@ -665,7 +712,9 @@ function fillSiparis(ws, siparis) {
       const mon = orders[m] || prim;
       const sip = num(mon.siparisAdet);
       const safety = num(mon.safetyAdet);
-      const sales = num(mon.siparisSalesBased);
+      // YD Karşılama: yurt dışının gönderebileceği adet (yüklenen dosya); yüklenmediyse boş
+      const ydSet = mon.ydAdet != null;
+      const yd = ydSet ? num(mon.ydAdet) : null;
       const siFc = num(monthFc[m] && monthFc[m].siForecast != null ? monthFc[m].siForecast : mon.needForecast);
       const testerSip = num(mon.testerSiparis || 0);
       ws.getCell(row, base).value = siFc; // SI Adet Forecast
@@ -674,8 +723,8 @@ function fillSiparis(ws, siparis) {
       ws.getCell(row, base + 5).value = siparisEuro(sip, exwork); // EURO = Adet*$N
       ws.getCell(row, base + 6).value = safety; // Safety ADET
       ws.getCell(row, base + 7).value = siparisEuro(safety, exwork);
-      ws.getCell(row, base + 8).value = sales; // YD Sipariş ADET
-      ws.getCell(row, base + 9).value = siparisEuro(sales, exwork);
+      ws.getCell(row, base + 8).value = yd; // YD Karşılama ADET (dosyadan)
+      ws.getCell(row, base + 9).value = ydSet ? siparisEuro(yd, exwork) : null;
       ws.getCell(row, base + 11).value = num(item.stok && item.stok.testerStok); // Tester Depo
       ws.getCell(row, base + 13).value = testerSip;
       ws.getCell(row, base + 14).value = siparisEuro(testerSip, testerEx);
@@ -754,14 +803,15 @@ async function writeForecastWorkbook(result, outputPath) {
   );
 
   // SİP. ÖZET: sol liste + sağ SISLEY özet tablo
-  fillSipOzet(wb.getWorksheet('SİP. ÖZET'), raw.sipOzet || [], cfg);
+  // SİP. ÖZET: sadece lansman ürünleri (+ tester / sample)
+  fillSipOzet(wb.getWorksheet('SİP. ÖZET'), filterSipOzetLansman(raw.sipOzet || [], result.catalog), cfg);
 
   // 2027 actual kaynakları (şimdilik boş bırak)
 
   for (const bayi of bayiler) {
     const ws = wb.getWorksheet(bayi);
     if (!ws) continue;
-    fillBayiSheet(ws, bayi, result.bayiForecasts[bayi], cfg);
+    fillBayiSheet(ws, bayi, mergeLansmanIntoRows(result.bayiForecasts[bayi], result.lansmanPlans, bayi, cfg.ytdEndMonth || 12), cfg);
   }
 
   fillOzet(wb.getWorksheet('ÖZET'), result.ozet, bayiler);

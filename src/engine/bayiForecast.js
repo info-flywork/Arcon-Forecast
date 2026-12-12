@@ -142,7 +142,43 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
     });
   }
 
+  fillActualCiroFromAdet(out, { ...cfg, ytdEndMonth: cfg.ytdEndMonth ?? DEFAULT_CONFIG.ytdEndMonth });
   return out;
 }
 
-module.exports = { buildBayiForecasts, aggregateMonthly };
+/**
+ * T/O Actual: satış dosyasında ciro yoksa (ör. SO INDEX DATA'dan geldiyse)
+ * gerçekleşen adet × 2026 fiyatı × (1 − indirim) ile hesaplanır.
+ *   SO: adet × PSF 2026 × (1 − SO indirim)   SI: adet × WHS 2026 × (1 − SI indirim)
+ * Dosyada gerçek ciro varsa o kullanılır. İdempotent (…Calc bayrağı).
+ */
+function fillActualCiroFromAdet(bayiForecasts, cfg = {}) {
+  const soDisc = cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount;
+  const siDisc = cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
+  const ytdEnd = cfg.ytdEndMonth ?? DEFAULT_CONFIG.ytdEndMonth;
+  for (const rows of Object.values(bayiForecasts || {})) {
+    for (const row of rows || []) {
+      const p = row.product || {};
+      const psf = Number(p.psf2026) || 0;
+      const whs = Number(p.whs2026) || 0;
+      let soY = 0;
+      let siY = 0;
+      for (let m = 1; m <= 12; m++) {
+        const x = row.months && row.months[m];
+        if (!x) continue;
+        if (x.soActualCiroCalc || !(x.soActualCiro > 0)) {
+          x.soActualCiro = (Number(x.soActual) || 0) * psf * (1 - soDisc);
+          x.soActualCiroCalc = true;
+        }
+        if (x.siActualCiroCalc || !(x.siActualCiro > 0)) {
+          x.siActualCiro = (Number(x.siActual) || 0) * whs * (1 - siDisc);
+          x.siActualCiroCalc = true;
+        }
+        if (m <= ytdEnd) { soY += x.soActualCiro; siY += x.siActualCiro; }
+      }
+      if (row.ytd) { row.ytd.soActualCiro = soY; row.ytd.siActualCiro = siY; }
+    }
+  }
+}
+
+module.exports = { buildBayiForecasts, aggregateMonthly, fillActualCiroFromAdet };

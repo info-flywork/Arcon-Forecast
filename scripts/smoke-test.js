@@ -12,6 +12,8 @@ const { buildPriceCalendar } = require('../src/engine/pricing');
 
 async function main() {
   const samples = path.join(__dirname, '../samples');
+  // Pareto snapshot'ı gerçek data/pareto yerine output/ altına yazılsın
+  process.env.ARCON_PARETO_DIR = path.join(__dirname, '../output/smoke-pareto');
   const required = ['catalog.csv', 'index-data.csv', 'index-data-si.csv', 'so-2026.csv', 'noktalar.csv'];
   for (const f of required) {
     assert.ok(fs.existsSync(path.join(samples, f)), `Eksik sample: ${f}`);

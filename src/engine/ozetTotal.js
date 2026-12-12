@@ -34,10 +34,12 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
             soActual: 0,
             soForecast: 0,
             soActualFy: 0,
+            soActualCiro: 0,
             soForecastCiro: 0,
             siActual: 0,
             siForecast: 0,
             siActualFy: 0,
+            siActualCiro: 0,
             siForecastCiro: 0,
             lansmanUnit: 0,
             lansmanCiro: 0
@@ -60,10 +62,12 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
         agg.months[m].soForecast += src.soForecast || 0;
         agg.months[m].soActualFy += src.soActualFy || 0;
         agg.months[m].soForecastCiro += src.soForecastCiro || 0;
+        agg.months[m].soActualCiro += src.soActualCiro || 0;
         agg.months[m].siActual += src.siActual || 0;
         agg.months[m].siForecast += src.siForecast || 0;
         agg.months[m].siActualFy += src.siActualFy || 0;
         agg.months[m].siForecastCiro += src.siForecastCiro || 0;
+        agg.months[m].siActualCiro += src.siActualCiro || 0;
       }
       if (row.ytd) {
         agg.ytd.soActual += row.ytd.soActual || 0;
