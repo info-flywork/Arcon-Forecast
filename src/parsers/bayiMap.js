@@ -52,4 +52,18 @@ function normalizeBayiKey(kod, adi) {
   return '';
 }
 
-module.exports = { BAYI_KOD_MAP, normalizeBayiKey };
+/**
+ * Satış / index dosyalarındaki bayi adı → forecast bayi adı.
+ * 5 ana bayi: BEYMEN, BOYNER, COMMUNITE, SEVİL, SEPHORA
+ * ("BEYMENX", "SEPHORAX" gibi ekli adlar dahil). Geri kalan her bayi DİĞER.
+ */
+function normalizeSalesBayi(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  for (const [re, bayi] of NAME_HINTS) {
+    if (re.test(raw)) return bayi;
+  }
+  return 'DİĞER';
+}
+
+module.exports = { BAYI_KOD_MAP, normalizeBayiKey, normalizeSalesBayi };

@@ -3,7 +3,31 @@
 const path = require('path');
 const { readCsv, pick, toNumber, toInt } = require('./csv');
 const { readFirstSheet, readXlsxSheets } = require('./xlsx');
-const { normalizeBayiKey } = require('./bayiMap');
+const { normalizeBayiKey, normalizeSalesBayi } = require('./bayiMap');
+
+const AY_ADI = {
+  OCAK: 1, ŞUBAT: 2, SUBAT: 2, MART: 3, NİSAN: 4, NISAN: 4,
+  MAYIS: 5, HAZİRAN: 6, HAZIRAN: 6, TEMMUZ: 7, AĞUSTOS: 8, AGUSTOS: 8,
+  EYLÜL: 9, EYLUL: 9, EKİM: 10, EKIM: 10, KASIM: 11, ARALIK: 12
+};
+
+/** Ay değeri: 1–12 sayı ya da "OCAK", "Şubat" gibi Türkçe ay adı. */
+function toMonth(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return 0;
+  const n = toInt(s);
+  if (n >= 1 && n <= 12) return n;
+  return AY_ADI[s.toLocaleUpperCase('tr-TR')] || 0;
+}
+
+/** İlk geçerli ayı döndürür (sayısal kolon önce, yazılı ay adı sonra). */
+function pickMonth(r, aliasGroups) {
+  for (const aliases of aliasGroups) {
+    const m = toMonth(pick(r, aliases));
+    if (m) return m;
+  }
+  return 0;
+}
 
 async function loadTable(filePath) {
   if (!filePath) return [];
@@ -43,9 +67,9 @@ function mapCatalog(rows) {
 function mapIndex(rows, adetKeyAliases) {
   return rows.map((r) => ({
     yil: toInt(pick(r, ['yıl', 'yil', 'year', 'a'])),
-    aySira: toInt(pick(r, ['ay sıra', 'ay sira', 'ay', 'month', 'b'])),
+    aySira: pickMonth(r, [['ay sıra', 'ay sira', 'ay', 'month', 'b']]),
     marka: pick(r, ['arcon marka', 'marka', 'c']),
-    bayi: String(pick(r, ['bayi', 'd']) || '').toUpperCase(),
+    bayi: normalizeSalesBayi(pick(r, ['bayi', 'd'])),
     barkod: pick(r, ['arcon barkod', 'barkod', 'e']),
     referans: pick(r, ['arcon referans', 'referans', 'f']),
     adet: toNumber(pick(r, adetKeyAliases))
@@ -58,23 +82,23 @@ function mapSales(rows, kind) {
   return rows.map((r) => {
     if (kind === 'SO') {
       return {
-        bayi: String(pick(r, ['bayi', 'a']) || '').toUpperCase(),
+        bayi: normalizeSalesBayi(pick(r, ['bayi', 'a'])),
         referans: pick(r, ['arcon referans', 'referans', 'c', 't']),
         barkod: pick(r, ['arcon barkod', 'barkod', 'd']),
         adet: toNumber(pick(r, ['adet', 'e'])),
         ciro: toNumber(pick(r, ['ciro kdv hariç', 'ciro kdv haric', 'ciro', 'g', 'f'])),
-        aySira: toInt(pick(r, ['ay sıra', 'ay sira', 'ay', 'j'])),
+        aySira: pickMonth(r, [['ay sıra', 'ay sira'], ['ay', 'j']]),
         yil: toInt(pick(r, ['yıl', 'yil', 'l'])),
         marka: pick(r, ['arcon marka', 'marka', 'm'])
       };
     }
     return {
-      bayi: String(pick(r, ['c/h ünvanı', 'c/h unvani', 'bayi', 'firma']) || '').toUpperCase(),
+      bayi: normalizeSalesBayi(pick(r, ['c/h ünvanı', 'c/h unvani', 'bayi', 'firma'])),
       referans: pick(r, ['stok kodu', 'arcon referans', 'referans']),
       barkod: pick(r, ['barkodu', 'arcon barkod', 'barkod']),
       adet: toNumber(pick(r, ['net miktar', 'si adet', 'adet'])),
       ciro: toNumber(pick(r, ['net tutar', 'ciro'])),
-      aySira: toInt(pick(r, ['ay sira', 'ay sıra', 'fatura ayı', 'ay'])),
+      aySira: pickMonth(r, [['ay sira', 'ay sıra'], ['ay'], ['fatura ayı']]),
       yil: toInt(pick(r, ['yıl', 'yil'])),
       marka: pick(r, ['marka', 'arcon marka'])
     };
@@ -86,7 +110,36 @@ function mapSales(rows, kind) {
  * 1) Özet: Bayi, Nokta Sayisi
  * 2) Özcan BAYI_NOKTA: BAYI KODU, BAYI ADI, MAĞAZA KODU, MAĞAZA ADI (mağaza satırları → agregasyon)
  */
-function mapNoktalar(rows) {
+/** Marka adı eşleşmesi: "DOLCE&GABBANA" = "DOLCE & GABBANA", "RABANNE" ⊂ "PACO RABANNE". */
+function markaKey(v) {
+  return String(v || '').toLocaleUpperCase('tr-TR').replace(/[^A-Z0-9ÇĞİÖŞÜ]/g, '');
+}
+function markaEslesir(a, b) {
+  const x = markaKey(a);
+  const y = markaKey(b);
+  if (!x || !y) return false;
+  return x === y || x.includes(y) || y.includes(x);
+}
+
+/**
+ * Bayi-Mağaza-Marka dosyası (MARKA ADI kolonu) ise yalnızca o markanın mağazaları.
+ * Dönen dizi: bayi bazında nokta sayısı. `brandFiltered` = marka kolonuna göre süzüldü.
+ */
+function mapNoktalar(rows, opts = {}) {
+  let src = rows || [];
+  let brandFiltered = false;
+  const brand = opts.brand ? String(opts.brand).trim() : '';
+  const hasMarkaCol = src.some((r) => pick(r, ['marka adi', 'marka adı', 'marka']) !== '');
+  if (brand && hasMarkaCol) {
+    src = src.filter((r) => markaEslesir(pick(r, ['marka adi', 'marka adı', 'marka']), brand));
+    brandFiltered = true;
+  }
+  const out = mapNoktalarRows(src);
+  Object.defineProperty(out, 'brandFiltered', { value: brandFiltered, enumerable: false });
+  return out;
+}
+
+function mapNoktalarRows(rows) {
   const mapped = (rows || []).map((r) => {
     const kod = pick(r, ['bayi kodu', 'bayi kod', 'cari kod']);
     const adi = pick(r, ['bayi adi', 'bayi adı', 'bayi', 'firma']);
@@ -281,13 +334,16 @@ async function parseAllInputs(files = {}) {
   if (si2026.length < 20 && indexDataSi.length) si2026 = salesFromIndex(indexDataSi);
 
   const brand = files.brand || files.marka || '';
+  const noktalar = mapNoktalar(noktaRaw, { brand });
   return {
     catalog,
     indexData,
     indexDataSi,
     so2026,
     si2026,
-    noktalar: mapNoktalar(noktaRaw),
+    noktalar,
+    /** Bayi-Mağaza-Marka dosyasından: bu markanın satıldığı bayiler (yoksa null) */
+    noktaBayiler: noktalar.brandFiltered ? noktalar.filter((n) => n.noktaSayisi > 0).map((n) => n.bayi) : null,
     lansman: mapLansman(lansmanRaw),
     stok: mapStok(stokRaw, { brand }),
     sipOzet: mapSipOzet(sipOzetRaw)

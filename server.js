@@ -272,7 +272,9 @@ app.post(
         indexDataSi: 'index-data-si.csv',
         so2026: 'so-2026.csv',
         si2026: 'si-2026.csv',
-        noktalar: 'noktalar.csv',
+        noktalar: fs.existsSync(path.join(samples, 'bayi-magaza-marka.xlsx'))
+          ? 'bayi-magaza-marka.xlsx'
+          : 'noktalar.csv',
         lansman: 'lansman.csv',
         stok: 'stok.csv',
         sipOzet: 'sip-ozet.csv'
@@ -304,12 +306,17 @@ app.post(
       const asOfMonth = 12;
       const siparisStartMonth = 1;
 
-      const includeBoyner = selectedBayiler.includes('BOYNER');
-      const bayiler = selectedBayiler.length
-        ? selectedBayiler
-        : ['BEYMEN', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
-
       const inputs = await parseAllInputs({ ...files, brand });
+
+      // Bayi-Mağaza-Marka dosyası varsa: markanın olduğu ana bayiler + DİĞER (ör. SISLEY'de BOYNER yok).
+      // Yoksa ekrandaki seçim.
+      const BAYI_SIRA = ['BEYMEN', 'BOYNER', 'COMMUNITE', 'SEVİL', 'SEPHORA'];
+      const bayiler = inputs.noktaBayiler
+        ? [...BAYI_SIRA.filter((b) => inputs.noktaBayiler.includes(b)), 'DİĞER']
+        : selectedBayiler.length
+          ? selectedBayiler
+          : ['BEYMEN', 'COMMUNITE', 'SEVİL', 'SEPHORA', 'DİĞER'];
+      const includeBoyner = bayiler.includes('BOYNER');
       if (!inputs.catalog.length) {
         return res.status(400).json({
           ok: false,
