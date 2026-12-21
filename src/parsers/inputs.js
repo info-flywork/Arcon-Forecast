@@ -29,6 +29,16 @@ function pickMonth(r, aliasGroups) {
   return 0;
 }
 
+/**
+ * Ürün kodu: "x", "-", "#N/A" gibi yer tutucular boş sayılır (eşleşme barkodla yapılır).
+ * Aksi halde "x" referanslı tüm satırlar birbirine eşleşir.
+ */
+const PLACEHOLDER_CODES = new Set(['X', '-', '--', '0', '#N/A', 'N/A', 'NA', 'YOK', '?']);
+function cleanCode(v) {
+  const s = String(v == null ? '' : v).trim();
+  return PLACEHOLDER_CODES.has(s.toLocaleUpperCase('tr-TR')) ? '' : s;
+}
+
 async function loadTable(filePath) {
   if (!filePath) return [];
   const ext = path.extname(filePath).toLowerCase();
@@ -51,10 +61,10 @@ function mapCatalog(rows) {
       productHierarchy: pick(r, ['product hierarchy', 'hierarchy']),
       urun: pick(r, ['ürün', 'urun', 'product', 'ürün adı', 'urun adi']),
       cinsiyet: pick(r, ['cinsiyet', 'k, e, u', 'gender']),
-      barkod1: pick(r, ['barkod-1', 'barkod1', 'arcon barkod', 'barkod']),
-      referans1: pick(r, ['referans-1', 'referans1', 'arcon referans', 'referans']),
-      barkod2: pick(r, ['barkod-2', 'barkod2']),
-      referans2: pick(r, ['referans-2', 'referans2']),
+      barkod1: cleanCode(pick(r, ['barkod-1', 'barkod1', 'arcon barkod', 'barkod'])),
+      referans1: cleanCode(pick(r, ['referans-1', 'referans1', 'arcon referans', 'referans'])),
+      barkod2: cleanCode(pick(r, ['barkod-2', 'barkod2'])),
+      referans2: cleanCode(pick(r, ['referans-2', 'referans2'])),
       bayiDurum: pick(r, ['bayi durum', 'bayi_durum', 'bayi̇ durum']),
       abc: pick(r, ['abc', 'a,b,c']),
       psf2026: toNumber(pick(r, ['2026 psf', 'psf 2026', 'psf', 'perakende'])),
@@ -70,8 +80,8 @@ function mapIndex(rows, adetKeyAliases) {
     aySira: pickMonth(r, [['ay sıra', 'ay sira', 'ay', 'month', 'b']]),
     marka: pick(r, ['arcon marka', 'marka', 'c']),
     bayi: normalizeSalesBayi(pick(r, ['bayi', 'd'])),
-    barkod: pick(r, ['arcon barkod', 'barkod', 'e']),
-    referans: pick(r, ['arcon referans', 'referans', 'f']),
+    barkod: cleanCode(pick(r, ['arcon barkod', 'barkod', 'e'])),
+    referans: cleanCode(pick(r, ['arcon referans', 'referans', 'f'])),
     adet: toNumber(pick(r, adetKeyAliases))
   })).filter((x) => x.yil && (x.barkod || x.referans));
 }
@@ -83,8 +93,8 @@ function mapSales(rows, kind) {
     if (kind === 'SO') {
       return {
         bayi: normalizeSalesBayi(pick(r, ['bayi', 'a'])),
-        referans: pick(r, ['arcon referans', 'referans', 'c', 't']),
-        barkod: pick(r, ['arcon barkod', 'barkod', 'd']),
+        referans: cleanCode(pick(r, ['arcon referans', 'referans', 'c', 't'])),
+        barkod: cleanCode(pick(r, ['arcon barkod', 'barkod', 'd'])),
         adet: toNumber(pick(r, ['adet', 'e'])),
         ciro: toNumber(pick(r, ['ciro kdv hariç', 'ciro kdv haric', 'ciro', 'g', 'f'])),
         aySira: pickMonth(r, [['ay sıra', 'ay sira'], ['ay', 'j']]),
@@ -94,8 +104,8 @@ function mapSales(rows, kind) {
     }
     return {
       bayi: normalizeSalesBayi(pick(r, ['c/h ünvanı', 'c/h unvani', 'bayi', 'firma'])),
-      referans: pick(r, ['stok kodu', 'arcon referans', 'referans']),
-      barkod: pick(r, ['barkodu', 'arcon barkod', 'barkod']),
+      referans: cleanCode(pick(r, ['stok kodu', 'arcon referans', 'referans'])),
+      barkod: cleanCode(pick(r, ['barkodu', 'arcon barkod', 'barkod'])),
       adet: toNumber(pick(r, ['net miktar', 'si adet', 'adet'])),
       ciro: toNumber(pick(r, ['net tutar', 'ciro'])),
       aySira: pickMonth(r, [['ay sira', 'ay sıra'], ['ay'], ['fatura ayı']]),

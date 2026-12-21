@@ -14,6 +14,7 @@ const { buildSiparis, buildSiparisSalesHistory } = require('./siparis');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { prepareCatalogWithStock } = require('./greyStock');
 const { applySipOzetLansman } = require('./lansmanSource');
+const { deriveCatalogPrices } = require('./derivePrices');
 
 /**
  * Tüm forecast motorunu çalıştırır.
@@ -38,6 +39,13 @@ function runForecastEngine(inputs, config = {}) {
   // Lansman ürünleri / tarihleri / adetleri SİP. ÖZET'ten (yoksa lansman dosyasından)
   const lansmanSource = applySipOzetLansman(catalog, inputs, { addMissing: true });
   inputs.lansman = lansmanSource.lansmanRows;
+
+  // Katalog fiyatı yoksa / yer tutucuysa 2026 PSF/WHS satışlardan türetilir
+  const priceDerivation = deriveCatalogPrices(
+    catalog,
+    { so2026: inputs.so2026 || [], si2026: inputs.si2026 || [] },
+    cfg
+  );
   const abcInfo = resolveAbc(
     catalog,
     { so2026: inputs.so2026 || [], si2026: inputs.si2026 || [] },
@@ -113,6 +121,7 @@ function runForecastEngine(inputs, config = {}) {
     catalog,
     stockCheck,
     lansmanSource: lansmanSource.stats,
+    priceDerivation,
     abc: abcInfo.meta,
     indexes,
     pricesByRef,

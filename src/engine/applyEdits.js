@@ -6,7 +6,7 @@ const { buildLansmanPlan, replenishByMonth } = require('./lansman');
 const { applySipOzetLansman } = require('./lansmanSource');
 const { resolveAbc, computePeriodAbc } = require('./abcPareto');
 const { buildSiparis, buildSiparisSalesHistory } = require('./siparis');
-const { buildPriceCalendar } = require('./pricing');
+const { buildPriceCalendar, priceAt } = require('./pricing');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { keyMatch } = require('./indexCalc');
 const {
@@ -53,11 +53,9 @@ function normalizeBayiName(name, bayiler) {
   return null;
 }
 
-function priceFor(pricesByRef, key, month, product) {
-  const row = pricesByRef && pricesByRef[key];
-  const psf = (row && row.psf && row.psf[month]) || (product && product.psf2026) || 0;
-  const whs = (row && row.whs && row.whs[month]) || (product && product.whs2026) || 0;
-  return { psf, whs };
+/** Bayi fiyatı varsa o (satıştan türetilmiş), yoksa liste takvimi. */
+function priceFor(pricesByRef, key, month, product, bayi) {
+  return priceAt(pricesByRef, key, month, product, bayi);
 }
 
 /**
@@ -76,7 +74,7 @@ function repriceRows(result, refs, cfg = {}) {
       for (let m = 1; m <= 12; m++) {
         const mon = row.months[m];
         if (!mon) continue;
-        const { psf, whs } = priceFor(result.pricesByRef, key, m, row.product);
+        const { psf, whs } = priceFor(result.pricesByRef, key, m, row.product, row.bayi || bayi);
         mon.soForecastCiro = soToForecast(mon.soForecast || 0, psf, soToDiscount);
         mon.siForecastCiro = siToForecast(mon.siForecast || 0, whs, siToDiscount);
       }
@@ -164,7 +162,7 @@ function recalculateRowFromIndex(row, index, pricesByRef, cfg = {}, opts = {}) {
       soFc = soUnitForecast(product.durum, soAct, index);
       siFc = siUnitForecast(product.durum, soFc, soToSiFactor);
     }
-    const { psf, whs } = priceFor(pricesByRef, key, m, product);
+    const { psf, whs } = priceFor(pricesByRef, key, m, product, row.bayi || opts.bayi);
     mon.soForecast = soFc;
     mon.siForecast = siFc;
     mon.soForecastCiro = soToForecast(soFc, psf, soToDiscount);
@@ -221,7 +219,7 @@ function applyEdits(job, edits = {}) {
     const row = findBayiRow(result.bayiForecasts, f.bayi, f.ref);
     if (!row || !row.months[month]) continue;
     const key = productKey(row.product);
-    const { psf, whs } = priceFor(pricesByRef, key, month, row.product);
+    const { psf, whs } = priceFor(pricesByRef, key, month, row.product, row.bayi || f.bayi);
     if (f.soF != null && f.soF !== '') {
       row.months[month].soForecast = round(f.soF);
       row.months[month].soForecastCiro = row.months[month].soForecast * psf;
@@ -242,7 +240,7 @@ function applyEdits(job, edits = {}) {
     for (const bayi of targets) {
       const row = findBayiRow(result.bayiForecasts, bayi, ix.ref);
       if (!row) continue;
-      const opts = { diger: isDigerSiOnly(bayi, cfg) };
+      const opts = { diger: isDigerSiOnly(bayi, cfg), bayi };
       if (raw == null || raw === '') {
         // Index silindi → Forecast Index boş, forecast 0
         row.indexOverride = null;
@@ -450,7 +448,7 @@ function applyEdits(job, edits = {}) {
     result.pricesByRef = newPrices;
     // Fiyat değişti → her satırın cirolarını (ve index varsa adetlerini) yeniden hesapla
     for (const bayi of Object.keys(result.bayiForecasts || {})) {
-      const opts = { diger: isDigerSiOnly(bayi, cfg) };
+      const opts = { diger: isDigerSiOnly(bayi, cfg), bayi };
       for (const row of result.bayiForecasts[bayi]) {
         const idx = row.indexOverride != null ? Number(row.indexOverride) : 0;
         recalculateRowFromIndex(row, idx, newPrices, cfg, opts);

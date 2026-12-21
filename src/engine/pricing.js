@@ -153,6 +153,18 @@ function buildPriceCalendar(catalog, cfg = {}) {
       psf = priceChain(p.psf2026 || 0, zam1, zam2);
       whs = priceChain(p.whs2026 || 0, zam1, zam2);
     }
+    // Bayi fiyatı (satıştan türetilmiş): aynı zam zinciri, bayinin kendi 2026 fiyatından.
+    // Lansman ürünlerinde fiyat manuel → bayi katmanı yok.
+    let byBayi = null;
+    if (!lp.applies && p.bayiPrices) {
+      byBayi = {};
+      for (const [bayi, bp] of Object.entries(p.bayiPrices)) {
+        byBayi[bayi] = {
+          psf: num(bp.psf) > 0 ? priceChain(num(bp.psf), zam1, zam2) : null,
+          whs: num(bp.whs) > 0 ? priceChain(num(bp.whs), zam1, zam2) : null
+        };
+      }
+    }
     const lastPsf = psf[12] || psf[1] || p.psf2026 || 0;
     const tsfBlock = srpTsfPsf(lastPsf, kdv, tsfDiv);
 
@@ -166,11 +178,24 @@ function buildPriceCalendar(catalog, cfg = {}) {
       lansmanStart,
       tsf: tsfBlock.tsf,
       psfKdvSiz: tsfBlock.psfKdvSiz,
-      psfKdvDahil: tsfBlock.psf
+      psfKdvDahil: tsfBlock.psf,
+      byBayi
     };
   }
 
   return byRef;
+}
+
+/**
+ * Bir ürünün bayi ve aydaki PSF/WHS fiyatı: bayi fiyatı varsa o, yoksa liste takvimi,
+ * o da yoksa 2026 baz fiyat.
+ */
+function priceAt(pricesByRef, key, month, product, bayi) {
+  const row = pricesByRef && pricesByRef[key];
+  const b = row && row.byBayi && bayi ? row.byBayi[String(bayi).toLocaleUpperCase('tr-TR')] || row.byBayi[bayi] : null;
+  const psf = (b && b.psf && b.psf[month]) || (row && row.psf && row.psf[month]) || (product && product.psf2026) || 0;
+  const whs = (b && b.whs && b.whs[month]) || (row && row.whs && row.whs[month]) || (product && product.whs2026) || 0;
+  return { psf, whs };
 }
 
 /**
@@ -202,6 +227,7 @@ function applyLansmanMins(catalog, minMap) {
 
 module.exports = {
   buildPriceCalendar,
+  priceAt,
   applyLansmanMins,
   applyLansmanPrices,
   lansmanStartMonth,

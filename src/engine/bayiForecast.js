@@ -2,6 +2,7 @@
 
 const { AYLAR, DEFAULT_CONFIG } = require('../excel/sheetMaps');
 const { keyMatch } = require('./indexCalc');
+const { priceAt } = require('./pricing');
 const {
   soUnitForecast,
   siUnitForecast,
@@ -75,9 +76,7 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
           siFc = soFc ? siUnitForecast(product.durum, soFc, soToSiFactor) : 0;
         }
 
-        const priceRow = pricesByRef && pricesByRef[key];
-        const psf = (priceRow && priceRow.psf && priceRow.psf[m]) || product.psf2026 || 0;
-        const whs = (priceRow && priceRow.whs && priceRow.whs[m]) || product.whs2026 || 0;
+        const { psf, whs } = priceAt(pricesByRef, key, m, product, bayi);
 
         const soFcCiro = soToForecast(soFc, psf, soToDiscount);
         const siFcCiro = siToForecast(siFc, whs, siToDiscount);
@@ -122,6 +121,7 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
 
       return {
         product,
+        bayi,
         index: hasManualIndex ? index : null,
         indexYtd: idxInfo.index,
         indexOverride: hasManualIndex ? index : null,
@@ -159,8 +159,9 @@ function fillActualCiroFromAdet(bayiForecasts, cfg = {}) {
   for (const rows of Object.values(bayiForecasts || {})) {
     for (const row of rows || []) {
       const p = row.product || {};
-      const psf = Number(p.psf2026) || 0;
-      const whs = Number(p.whs2026) || 0;
+      const bp = (p.bayiPrices && row.bayi && p.bayiPrices[row.bayi]) || {};
+      const psf = Number(bp.psf) || Number(p.psf2026) || 0;
+      const whs = Number(bp.whs) || Number(p.whs2026) || 0;
       let soY = 0;
       let siY = 0;
       for (let m = 1; m <= 12; m++) {
