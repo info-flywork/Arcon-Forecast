@@ -152,11 +152,10 @@ function createJobStore(opts = {}) {
       for (const name of fs.readdirSync(jobsDir())) {
         if (!name.endsWith('.json')) continue;
         const id = name.slice(0, -5);
-        if (!mem.has(id)) {
-          const job = readFile(id);
-          if (!job) n += 1;
-          else mem.set(id, job);
-        }
+        if (mem.has(id)) continue;
+        // Yakın zamanda yazılmış dosyanın süresi dolmuş olamaz: okuma, RAM'e alma
+        if (now - fs.statSync(path.join(jobsDir(), name)).mtimeMs < ttlMs) continue;
+        if (!readFile(id)) n += 1; // readFile süresi dolmuşu siler
       }
     } catch (_e) { /* ignore */ }
     return n;

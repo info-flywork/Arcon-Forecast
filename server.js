@@ -887,7 +887,8 @@ app.get('/api/download/:name', (req, res) => {
 
 primeSiparisTemplateMeta();
 
-app.listen(PORT, () => {
+// Yalnız bu makineden erişilir; dışarıya nginx (https + şifre) açar
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`Arcon Forecast Engine http://localhost:${PORT}`);
   console.log(`Job store: ${bootJobs.loaded} yüklendi, ${bootJobs.removed} süresi dolmuş temizlendi (TTL 14 gün)`);
 });
