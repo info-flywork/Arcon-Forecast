@@ -43,7 +43,7 @@ function buildBayiForecasts(catalog, indexes, so2026, si2026, pricesByRef, cfg =
   const soToSiFactor = cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor;
   const out = {};
 
-  // DİĞER SO-only istisnası markaya göre (cfg.digerSoBrands) uygulanır.
+  // DİĞER varsayılan SO alır; SI-only istisnası markaya göre (cfg.digerSiOnlyBrands).
   for (const bayi of bayiler) {
     const diger = isDigerSiOnly(bayi, cfg);
     const indexMap = indexes[bayi] || new Map();

@@ -209,33 +209,89 @@ function mapLansman(rows) {
   })).filter((x) => x.referans || x.barkod);
 }
 
+/** Para: "1.234,50" · "1234.5" · 1234.5 */
+function toMoney(v) {
+  let t = String(v == null ? '' : v).replace(/[^0-9.,-]/g, '');
+  if (t.includes(',') && t.lastIndexOf(',') > t.lastIndexOf('.')) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(/,/g, '');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Fiyat kolonu; başlığında "KDV dahil" yazıyorsa KDV'siz hâli döner */
+function pickFiyat(r, adlar) {
+  const col = Object.keys(r).find((k) => adlar.some((a) => k === a || k.split(/[^a-z0-9]+/).includes(a)) && r[k] !== '');
+  if (!col) return null;
+  const n = toMoney(r[col]);
+  return /kdv\s*(dahil|li)/.test(col) && !/haric/.test(col) ? Math.round((n / 1.2) * 100) / 100 : n;
+}
+
+/** Barkod / referans dışındaki kod kolonları (uniq kod, ürün kodu, stok kodu…) */
+function digerKodlar(r) {
+  return Object.keys(r)
+    .filter((k) => /uniq|unique|kod|code|sku|material|item|article|barkod|barcode|ean|upc|referans|reference|\bref\b/.test(k) && !/bayi|cari|magaza/.test(k))
+    .map((k) => String(r[k] || '').trim())
+    .filter(Boolean);
+}
+
 /**
  * Depo stok — iki format:
  * 1) Referans, Barkod, Depo Stok, Yoldaki, Tester Stok
  * 2) Özcan STOK: STOKKODU, STOKADI, MARKA, SEKTOR, ENVANTERMIKTARI
+ * İsteğe bağlı PSF ve WHS kolonları (Ocak başlangıç fiyatı).
  */
 function mapStok(rows, opts = {}) {
-  const brandFilter = opts.brand ? String(opts.brand).trim().toUpperCase() : '';
+  const brandFilter = opts.brand ? String(opts.brand).trim() : '';
+  const opsiyonel = (r, adlar) => {
+    const v = pick(r, adlar);
+    return v === '' ? null : toNumber(v);
+  };
   return (rows || [])
     .map((r) => {
       const marka = String(pick(r, ['marka', 'arcon marka']) || '').trim();
-      if (brandFilter && marka && !marka.toUpperCase().includes(brandFilter)) {
-        return null;
-      }
+      if (brandFilter && marka && !markaEslesir(marka, brandFilter)) return null;
       return {
         referans: pick(r, ['stokku', 'stokkodu', 'stok kodu', 'referans', 'arcon referans']),
         barkod: pick(r, ['barkod', 'arcon barkod']),
+        kodlar: digerKodlar(r),
         urunAdi: pick(r, ['stokadi', 'stok adi', 'stok adı', 'ürün', 'urun']),
         marka,
         sektor: pick(r, ['sektor', 'sektör']),
         depoStok: toNumber(
           pick(r, ['envantermiktari', 'envanter miktari', 'envanter miktarı', 'depo stok', 'stok', 'adet', 'qty'])
         ),
-        yoldaki: toNumber(pick(r, ['yoldaki', 'gelen', 'transit'])),
-        testerStok: toNumber(pick(r, ['tester stok', 'tester']))
+        yoldaki: opsiyonel(r, ['yoldaki', 'gelen', 'transit']),
+        testerStok: opsiyonel(r, ['tester stok', 'tester']),
+        psf: pickFiyat(r, ['psf', 'srp', 'perakende']),
+        whs: pickFiyat(r, ['whs', 'tsf', 'toptan'])
       };
     })
     .filter((x) => x && (x.referans || x.barkod));
+}
+
+/**
+ * Bayi-Mağaza-Marka dosyasındaki mağazalar (marka kolonu varsa yalnızca o marka).
+ * İsteğe bağlı AĞIRLIK kolonu bayinin adedinin mağazalara dağılımını belirler; yoksa eşit bölünür.
+ */
+function mapMagazalar(rows, opts = {}) {
+  const brand = opts.brand ? String(opts.brand).trim() : '';
+  const markaOf = (r) => pick(r, ['marka adi', 'marka adı', 'marka']);
+  const markali = (rows || []).some((r) => markaOf(r) !== '');
+  const out = new Map();
+  for (const r of rows || []) {
+    if (brand && markali && !markaEslesir(markaOf(r), brand)) continue;
+    const kod = String(pick(r, ['mağaza kodu', 'magaza kod']) || '').trim();
+    const ad = String(pick(r, ['mağaza adı', 'magaza adi']) || '').trim();
+    if (!kod && !ad) continue;
+    const bayiAdi = pick(r, ['bayi adi', 'bayi adı', 'bayi']);
+    const bayi = normalizeBayiKey(pick(r, ['bayi kodu', 'bayi kod', 'cari kod']), bayiAdi) || 'DİĞER';
+    const w = pick(r, ['ağırlık', 'agirlik']);
+    out.set(`${bayi}|${kod || ad}`, {
+      bayi, kod: kod || ad, ad: ad || kod, firma: bayiAdi || '', sehir: pick(r, ['sehir', 'şehir', 'il']) || '',
+      agirlik: w === '' ? null : Math.max(0, toMoney(w))
+    });
+  }
+  return [...out.values()];
 }
 
 function mapSipOzet(rows) {
@@ -355,6 +411,7 @@ async function parseAllInputs(files = {}) {
     /** Bayi-Mağaza-Marka dosyasından: bu markanın satıldığı bayiler (yoksa null) */
     noktaBayiler: noktalar.brandFiltered ? noktalar.filter((n) => n.noktaSayisi > 0).map((n) => n.bayi) : null,
     lansman: mapLansman(lansmanRaw),
+    magazalar: mapMagazalar(noktaRaw, { brand }),
     stok: mapStok(stokRaw, { brand }),
     sipOzet: mapSipOzet(sipOzetRaw)
   };
@@ -394,11 +451,13 @@ function mapYdKarsilama(rows) {
     return {
       referans: String(pick(r, ['referans-1', 'referans', 'ref', 'reference', 'sku', 'ürün kodu', 'urun kodu', 'material']) || '').trim(),
       barkod: String(pick(r, ['barkod-1', 'barkod', 'barcode', 'ean']) || '').trim(),
+      kodlar: digerKodlar(r),
+      urun: pick(r, ['ürün adı', 'urun adi', 'ürün', 'urun', 'product', 'description']),
       adet: adetRaw === '' ? null : toNumber(adetRaw),
       ay: ay >= 1 && ay <= 12 ? ay : null,
       fiyat: toNumber(pick(r, ['exwork', 'birim fiyat', 'unit price', 'fiyat', 'price']))
     };
-  }).filter((r) => (r.referans || r.barkod) && r.adet != null);
+  }).filter((r) => (r.referans || r.barkod || r.kodlar.length) && r.adet != null);
 }
 
 module.exports = {
@@ -411,6 +470,7 @@ module.exports = {
   mapNoktalar,
   mapLansman,
   mapStok,
+  mapMagazalar,
   mapSipOzet,
   extractFromTemplate
 };

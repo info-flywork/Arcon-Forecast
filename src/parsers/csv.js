@@ -11,6 +11,28 @@ function detectDelimiter(line) {
   return ',';
 }
 
+/** Satırlara böler; tırnak içindeki satır sonu (ör. iki satıra bölünmüş ürün adı) kaydı bölmez */
+function kayitlaraBol(raw) {
+  const satirlar = raw.split(/\r?\n/);
+  const out = [];
+  let acik = null;
+  for (const l of satirlar) {
+    const tek = (l.match(/"/g) || []).length % 2 === 1;
+    if (acik == null) {
+      if (tek) acik = l;
+      else out.push(l);
+    } else {
+      acik += ` ${l}`;
+      if (tek) {
+        out.push(acik);
+        acik = null;
+      }
+    }
+  }
+  // Kapanmayan tırnak varsa dosyanın kalanı tek kayda yutulmasın: eski davranış
+  return acik == null ? out : satirlar;
+}
+
 function parseCsvLine(line, delimiter) {
   const result = [];
   let current = '';
@@ -77,7 +99,7 @@ function headerScore(colsNormalized) {
  */
 function readCsv(filePath, opts = {}) {
   const raw = fs.readFileSync(filePath, 'utf8');
-  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length);
+  const lines = kayitlaraBol(raw).filter((l) => l.trim().length);
   if (!lines.length) return [];
   const delimiter = opts.delimiter || detectDelimiter(lines[0]);
 

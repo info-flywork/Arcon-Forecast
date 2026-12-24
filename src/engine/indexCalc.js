@@ -1,7 +1,7 @@
 'use strict';
 
 const { ANA_BAYILER, DEFAULT_CONFIG } = require('../excel/sheetMaps');
-const { indexYtd } = require('./formulas');
+const { indexYtd, isDigerName, isDigerSiOnly } = require('./formulas');
 
 function keyMatch(row, product) {
   const codes = [product.barkod1, product.barkod2, product.referans1, product.referans2].filter(Boolean);
@@ -34,7 +34,9 @@ function computeIndexes(catalog, indexData, indexDataSi, cfg = {}) {
   const result = {};
 
   for (const bayi of bayiler) {
-    const source = ANA_BAYILER.includes(bayi) ? indexData : indexDataSi;
+    // DİĞER: SI-only olmayan markalarda (varsayılan: hepsi) ana bayi gibi INDEX DATA (SO)
+    const soBased = ANA_BAYILER.includes(bayi) || (isDigerName(bayi) && !isDigerSiOnly(bayi, cfg));
+    const source = soBased ? indexData : indexDataSi;
     const map = new Map();
     for (const product of catalog) {
       const y26 = sumYtd(source, bayi, product, baseYear, ytdEnd);

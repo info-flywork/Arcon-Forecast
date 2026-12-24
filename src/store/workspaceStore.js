@@ -94,6 +94,7 @@ function createWorkspaceStore() {
       donem: ws.donem || `${Number(ws.baseYear) || Number(ws.forecastYear) - 1}/${ws.forecastYear}`,
       liveJobId: ws.liveJobId || null,
       baselineJobId: ws.baselineJobId || null,
+      budget: ws.budget && ws.budget.jobId ? ws.budget : null,
       openMonth: ws.openMonth != null ? Number(ws.openMonth) : null,
       months: ws.months && typeof ws.months === 'object' ? ws.months : {},
       bayiler: Array.isArray(ws.bayiler) ? ws.bayiler : [],
@@ -168,6 +169,7 @@ function createWorkspaceStore() {
       donem: ws.donem,
       liveJobId: ws.liveJobId,
       baselineJobId: ws.baselineJobId,
+      budget: ws.budget || null,
       openMonth: ws.openMonth,
       months,
       bayiler: Array.isArray(ws.bayiler) ? ws.bayiler : [],
@@ -185,6 +187,7 @@ function createWorkspaceStore() {
       if (!ws) continue;
       if (ws.liveJobId === jobId) return ws;
       if (ws.baselineJobId === jobId) return ws;
+      if (ws.budget && ws.budget.jobId === jobId) return ws;
       for (const v of Object.values(ws.months || {})) {
         if (v && v.snapshotJobId === jobId) return ws;
       }

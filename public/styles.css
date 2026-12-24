@@ -379,6 +379,19 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .sellout-bar .btn-download {
   margin-left: auto;
 }
+.btn-budget {
+  border: 1px solid #111111;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: transparent;
+  color: #111111;
+  font-weight: 600;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn-budget.hidden { display: none; }
+.btn-budget:disabled { opacity: 0.5; cursor: default; }
 .sellout-fields {
   display: flex;
   flex-wrap: wrap;
@@ -911,6 +924,7 @@ table.bayi-sheet td.editable.bayi-idx-fc input.cell-edit {
 table.bayi-sheet td.bayi-idx-empty input.cell-edit {
   border-style: dashed;
 }
+table.bayi-sheet th.bayi-mh.bayi-mh-locked { background: #c4c8cd; }
 table.bayi-sheet td.bayi-to {
   background: #f7fafc;
 }
@@ -1064,13 +1078,6 @@ table.xlsx-table {
   padding: 6px 12px;
   border-radius: 2px;
 }
-.srp-note {
-  font-size: 0.78rem;
-  color: #666;
-  font-style: italic;
-  max-width: 280px;
-  text-align: right;
-}
 .srp-sheet-wrap {
   overflow-x: auto;
   border: 1px solid #c0c0c0;
@@ -1107,7 +1114,6 @@ table.srp-sheet th.srp-sec {
 }
 table.srp-sheet th.srp-sec-psf { background: #2f5496; }
 table.srp-sheet th.srp-sec-whs { background: #548235; }
-table.srp-sheet th.srp-sec-tsf { background: #833c0c; }
 table.srp-sheet th.srp-base-h { background: #bdd7ee; }
 table.srp-sheet th.srp-whs-h { background: #c6efce; }
 table.srp-sheet th.srp-zam,
@@ -1137,7 +1143,6 @@ table.srp-sheet tr.srp-row td { background: #ffffff; }
 table.srp-sheet tr.srp-lansman td,
 table.srp-sheet tr.srp-lansman td.srp-whs,
 table.srp-sheet tr.srp-lansman td.srp-psf,
-table.srp-sheet tr.srp-lansman td.srp-tsf,
 table.srp-sheet tr.srp-lansman td.srp-base {
   background: #c5e0b3 !important;
   color: #111 !important;
@@ -1157,7 +1162,6 @@ table.srp-sheet td.srp-meta,
 table.srp-sheet td.srp-durum { text-align: center; }
 table.srp-sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.srp-sheet td.srp-whs { background: #f3fff5; }
-table.srp-sheet td.srp-tsf { background: #fff4e8; }
 .grid-wrap:has(.srp-sheet-wrap) {
   border: none;
   background: transparent;
@@ -1595,13 +1599,12 @@ table.lansman-sheet tr.lansman-pr-row > td { padding: 0; background: #f4f9f0; bo
 .lansman-pop input.lansman-pr.is-inherit { color: #a3ad99; background: #fafcf8; }
 
 /* LANSMAN: lansman sonrası adet hücreleri (oranlardan) — tıklayınca oran penceresi */
-table.lansman-sheet td.lansman-si-ro { cursor: pointer; }
 table.lansman-sheet td.lansman-si-ro:hover { background: #e2efda; box-shadow: inset 0 0 0 1px #a9d08e; }
 
 /* ---- SİPARİŞ sheet (Excel SİPARİŞ birebir) ---- */
 .sp-wrap {
   overflow: auto;
-  max-height: calc(100vh - 230px);
+  max-height: calc(100vh - 278px);
   border: 1px solid #c0c0c0;
   background: #fff;
 }
@@ -1686,12 +1689,20 @@ table.sp-sheet td.sp-abc { font-weight: 700; }
   padding: 8px 12px; border: 1px solid #bdd6ee; background: #f3f8fd; border-radius: 8px;
 }
 .sp-yd-bar .sp-yd-title { display: flex; flex-direction: column; font-weight: 700; font-size: 0.85rem; color: #1f3864; }
-.sp-yd-bar .sp-yd-title span { font-weight: 400; font-size: 0.72rem; color: #555; }
 .sp-yd-bar label { font-size: 0.72rem; color: #444; gap: 2px; }
 .sp-yd-bar select, .sp-yd-bar input[type="file"] { font-size: 0.8rem; }
 .sp-yd-info { font-size: 0.75rem; color: #555; max-width: 420px; }
 .sp-yd-info.is-ok { color: #006100; font-weight: 600; }
 .sp-yd-info.is-err { color: #c00000; font-weight: 600; }
+/* SİPARİŞ: stok ve YD kutuları yan yana; sonuç mesajı kutunun altına iner */
+.sp-bars { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.sp-bars .sp-yd-bar { gap: 8px 10px; align-items: center; }
+.sp-bars .sp-yd-bar label { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
+.sp-bars .sp-yd-bar input[type="file"] { width: 215px; }
+.sp-bars .sp-yd-bar select { width: 105px; }
+.sp-bars .sp-yd-bar .btn { padding-left: 16px; padding-right: 16px; white-space: nowrap; }
+.sp-bars .sp-yd-info { width: 0; min-width: 100%; max-width: none; margin-right: -10px; }
+.sp-bars .sp-yd-info:empty { display: none; }
 table.sp-sheet td.sp-yd-empty { color: #9db3cc; }
 table.sp-sheet td.sp-yd-set { font-weight: 700; color: #1f3864; }
 table.sp-sheet td.sp-yd-short { color: #c00000; }
@@ -1716,3 +1727,167 @@ table.lansman-sheet .frz { position: sticky; z-index: 1; }
 table.lansman-sheet td.frz { background-color: #fff; }
 table.lansman-sheet thead th.frz { z-index: 4; }
 table.lansman-sheet .frz-last { box-shadow: 3px 0 0 #6f6f6f; }
+
+/* Bayi / TOTAL: donuk başlık, ara toplam (COMM LINE), dip toplam */
+.bayi-sheet-wrap { overflow: auto; max-height: calc(100vh - 218px); }
+table.bayi-sheet thead { position: sticky; top: 0; z-index: 5; }
+table.bayi-sheet thead th { top: auto; }
+table.bayi-sheet tfoot { position: sticky; bottom: 0; z-index: 5; }
+table.bayi-sheet tr[data-tot] td { font-weight: 700; }
+table.bayi-sheet tr[data-tot] td.num { padding: 4px 6px; letter-spacing: 0; text-align: right; }
+table.bayi-sheet td.bayi-tot-label { position: sticky; left: 0; z-index: 2; box-shadow: 3px 0 0 #8a8a8a; text-align: left; padding: 6px 10px; }
+table.lansman-sheet tr.lansman-tot-aks td, table.sp-sheet tr.sp-alt-aks td { background: #fff2cc; font-weight: 700; }
+table.sp-sheet tr.sp-alt-delist td { background: #a6a6a6; color: #111; font-weight: 700; }
+table.sp-sheet tr.sp-alt-marka td { background: #ffd966; font-weight: 700; }
+table.sp-sheet tr.sp-alt-lansman td { background: #c5e0b3; font-weight: 700; }
+table.lansman-sheet tr.lansman-tot-genel td, table.sp-sheet tr.sp-alt-genel td { background: #c59400; color: #fff; font-weight: 700; }
+
+/* Bayi / TOTAL alt toplamları: taslaktaki lacivert blok, turuncu LANSMAN satırı */
+table.bayi-sheet tr[class^="bayi-tot-"] td { background: #1f3864; color: #fff; font-style: italic; }
+table.bayi-sheet tr.bayi-tot-lansman td { background: #c55a11; }
+table.bayi-sheet tr[class^="bayi-tot-"] td.bayi-tot-label { text-align: right; }
+
+/* BAYİLER kolonu: ürünün satıldığı bayiler */
+table.bayi-sheet td.bayi-bayiler { padding: 1px 4px; text-align: left; }
+button.bayi-sec-btn { font: inherit; background: none; border: 1px solid transparent; border-radius: 3px; padding: 2px 4px; color: #1f3864; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.bayi-sec-btn:hover, button.bayi-sec-btn:focus-visible { border-color: #2f5597; background: #fff; filter: none; }
+table.bayi-sheet td.is-kisitli { background: #ddebf7 !important; font-weight: 700; }
+table.bayi-sheet tr.bayi-kapali td { color: #9a9a9a; font-style: italic; }
+.bayi-pop { position: fixed; z-index: 60; box-sizing: border-box; width: 230px; display: flex; flex-direction: column; gap: 6px; padding: 12px; background: #fff; border: 1px solid #b4c7e7; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 0.8rem; color: #222; }
+.bayi-pop > span { color: #555; font-size: 0.75rem; }
+.bayi-pop label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; color: #222; font-size: 0.8rem; cursor: pointer; }
+.bayi-pop label input { width: 16px; height: 16px; margin: 0; }
+.bayi-pop-f { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.bayi-pop-err { margin: 0; color: #c00000; }
+.bayi-pop-err:empty { display: none; }
+
+/* Donuk başlıklar: ÖZET · SRP,WHS · LANSMAN · SİP. ÖZET */
+.ozet-wrap > * { flex: none; }
+.ozet-wrap, .srp-sheet-wrap, .lansman-sheet-wrap { overflow: auto; max-height: calc(100vh - 218px); }
+table.srp-sheet { border-collapse: separate; border-spacing: 0; }
+table.srp-sheet th, table.srp-sheet td { border-width: 0 1px 1px 0; }
+table.srp-sheet thead, table.lansman-sheet thead { position: sticky; top: 0; z-index: 5; }
+table.srp-sheet thead th, table.lansman-sheet thead th { top: auto; }
+table.lansman-sheet tfoot { position: sticky; bottom: 0; z-index: 5; }
+table.lansman-sheet tr.lansman-group td { height: auto; padding: 4px 6px; font-weight: 700; }
+table.lansman-sheet td.lansman-tot-label { position: sticky; left: 0; z-index: 2; text-align: left; box-shadow: 3px 0 0 #6f6f6f; }
+table.sp-sheet tr.sp-group td.num { font-weight: 700; }
+/* Satışı yüklenmiş ayın forecast'i: gerçekleşen altında kırmızı, eşit ya da üstünde yeşil */
+table.bayi-sheet tr td.bayi-fc-alt { background: #ffc7ce !important; color: #9c0006 !important; font-weight: 700; }
+table.bayi-sheet tr td.bayi-fc-ust { background: #c6efce !important; color: #006100 !important; font-weight: 700; }
+
+/* ÖZET: görünüm seçimi, AKS kırılımı, hedef kıyası */
+.ozet-views { display: flex; gap: 6px; margin-bottom: 12px; }
+button.ozet-view { font: inherit; font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #333; cursor: pointer; }
+button.ozet-view.is-on { background: #222; border-color: #222; color: #fff; }
+.grid-wrap:has(.ozet-views) { border: none; border-radius: 0; background: transparent; }
+table.ozet-sheet tr.ozet-band-h td { background: #f2f2f2; color: #444; text-align: left; font-weight: 700; padding-left: 8px; }
+table.ozet-sheet tr.ozet-aks td { background: #f3d5b0; }
+table.ozet-sheet td.ozet-bayi { white-space: normal; }
+button.ozet-aks-btn { font: inherit; font-weight: 700; background: none; border: 0; padding: 2px; color: inherit; cursor: pointer; white-space: normal; }
+button.ozet-aks-btn:hover { text-decoration: underline; background: none; filter: none; }
+table.hedef-sheet tr.hedef-total td { background: #fff2cc; font-weight: 700; }
+table.hedef-sheet td.ozet-tur { white-space: normal; padding-left: 5px; }
+table.ozet-sheet tr td.hedef-alt { background: #ffc7ce; color: #9c0006; font-weight: 700; }
+table.ozet-sheet tr td.hedef-ust { background: #bdd7ee; color: #1f3864; font-weight: 700; }
+.hedef-note { margin: 0; font-size: 0.8rem; color: #444; }
+
+/* LANSMAN: bayi tikleri */
+table.lansman-sheet th.lansman-tik-h { background: #ddebf7; color: #1f3864; font-size: 0.65rem; padding: 3px 5px; }
+table.lansman-sheet td.lansman-tik { text-align: center; padding: 2px; }
+table.lansman-sheet td.lansman-tik input { width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle; }
+table.lansman-sheet td.lansman-tik input:disabled { cursor: not-allowed; }
+
+/* SİPARİŞ: elle adet + bulunamayan barkod uyarısı */
+table.sp-sheet td.sp-edit { position: relative; cursor: text; box-shadow: inset 0 0 0 1px #b4c7e7; }
+table.sp-sheet td.sp-edit:hover { box-shadow: inset 0 0 0 2px #2f5597; }
+table.sp-sheet tr.sp-row td.sp-elle { background: #ffeb9c; }
+table.sp-sheet input.sp-input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; box-sizing: border-box; padding: 0 5px; font: inherit; text-align: right; border: 2px solid #2f5597; border-radius: 0; outline: 0; background: #fff; color: #000; }
+.sp-yd-warn { margin: 8px 0; border: 1px solid #c00000; background: #fff1f0; border-radius: 8px; padding: 6px 12px; font-size: 0.78rem; }
+.sp-yd-warn summary { cursor: pointer; font-weight: 700; color: #c00000; }
+.sp-yd-warn-list { max-height: 180px; overflow: auto; margin-top: 6px; }
+.sp-yd-warn table { border-collapse: collapse; }
+.sp-yd-warn th, .sp-yd-warn td { padding: 2px 14px 2px 0; text-align: left; font-variant-numeric: tabular-nums; }
+
+/* Index giren: tablonun en son kolonu, sabit değil */
+table.bayi-sheet .bayi-giren { min-width: 120px; max-width: 120px; white-space: normal; text-align: left; font-size: 10px; line-height: 1.2; }
+button.bayi-kim { background: #fff; color: #1f3864; border: 1px solid #b4c7e7; border-radius: 6px; padding: 8px 12px; font-size: 0.8rem; }
+table.bayi-sheet tr.bayi-row td.bayi-giren { background: #fff; }
+table.bayi-sheet thead th.bayi-giren { text-align: center; }
+dialog.kim-dlg { border: 1px solid #b4c7e7; border-radius: 8px; padding: 18px; width: 320px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+dialog.kim-dlg p { margin: 8px 0 14px; font-size: 0.78rem; color: #555; }
+dialog.kim-dlg form > div { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* LANSMAN → RPT */
+table.lansman-sheet tr td.lansman-ay { background: #8cbf6a !important; font-weight: 700; }
+
+/* MAĞAZA DAĞITIM */
+.grid-wrap:has(.mg-wrap) { border: none; background: transparent; overflow: visible; max-height: none; }
+.mg-wrap { overflow: auto; max-height: calc(100vh - 278px); border: 1px solid #c0c0c0; background: #fff; }
+table.mg-sheet { border-collapse: separate; border-spacing: 0; width: max-content; font-family: Calibri, Arial, sans-serif; font-size: 11px; color: #111; }
+table.mg-sheet th, table.mg-sheet td { border-right: 1px solid #c0c0c0; border-bottom: 1px solid #c0c0c0; padding: 4px 6px; background: #fff; text-align: center; }
+table.mg-sheet thead { position: sticky; top: 0; z-index: 4; }
+table.mg-sheet thead th { background: #ddebf7; color: #1f3864; font-weight: 700; }
+table.mg-sheet th.mg-mag { width: 72px; max-width: 72px; min-width: 72px; background: #f2f2f2; color: #333; font-size: 9.5px; white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }
+table.mg-sheet tr > :first-child:not(.mg-mag) { position: sticky; left: 0; z-index: 2; text-align: left; min-width: 260px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 3px 0 0 #7f7f7f; }
+table.mg-sheet .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.mg-sheet .mg-sep { border-left: 3px solid #1f3864; }
+table.mg-sheet .mg-top, table.mg-sheet .mg-ref { font-weight: 700; }
+table.mg-sheet tfoot { position: sticky; bottom: 0; z-index: 3; }
+table.mg-sheet tfoot td { background: #c59400; color: #fff; font-weight: 700; }
+
+/* Yükleme sonrası eşleşmeyen ürün uyarısı */
+dialog.uyari-dlg { border: 2px solid #c00000; border-radius: 8px; padding: 18px; width: min(760px, 92vw); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+dialog.uyari-dlg h3 { margin: 0 0 8px; color: #c00000; font-size: 1.1rem; }
+dialog.uyari-dlg p { margin: 0; font-size: 0.88rem; }
+dialog.uyari-dlg .sp-yd-warn-list { max-height: 45vh; margin-top: 0; }
+dialog.uyari-dlg form { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+table.ozet-sheet { min-width: 1240px; } /* dar ekranda ₺ rakamları üst üste binmesin, yatay kaysın */
+.ozet-wrap { max-height: max(420px, calc(100vh - 345px)); }
+.fx-bar + .ozet-wrap { max-height: max(420px, calc(100vh - 393px)); } /* en alttaki GENEL TOPLAM ekranda görünsün */
+/* Sabit başlık: birleşik kenarlık kaydırınca kaybolur, bu yüzden kenarlık hücrenin kendisinde */
+table.ozet-sheet { border-collapse: separate; border-spacing: 0; }
+table.ozet-sheet th, table.ozet-sheet td { border-width: 0 1px 1px 0; }
+table.ozet-sheet tr > .ozet-kind, table.ozet-sheet tr > .ozet-bayi, table.ozet-sheet tr.ozet-band-h > td { border-left-width: 1px; }
+table.ozet-sheet thead th { border-top-width: 1px; }
+table.hedef-sheet th.ozet-kind { white-space: normal; line-height: 1.15; }
+
+/* Formül çubuğu ve hücre seçimi */
+.fx-bar { display: flex; align-items: stretch; height: 44px; margin-bottom: 4px; border: 1px solid #c0c0c0; border-radius: 4px; background: #fff; font-size: 0.8rem; color: #111; overflow: hidden; }
+.fx-ad { flex: 0 1 34%; min-width: 0; align-self: center; padding: 0 10px; font-weight: 700; color: #1f3864; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.fx-orta { flex: 1 1 66%; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-left: 1px solid #d9d9d9; }
+.fx-im { font: italic 700 0.95rem Georgia, serif; color: #666; }
+.fx-metin { flex: 1; min-width: 0; line-height: 1.35; }
+.fx-formul, .fx-alt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-formul { color: #444; white-space: pre; }
+.fx-sayi { font-weight: 700; }
+.fx-not { color: #8a4b00; }
+.fx-sayi:not(:empty) + .fx-not:not(:empty)::before { content: ' · '; }
+.fx-bar.is-bos .fx-ad { display: none; }
+.fx-bar.is-bos .fx-orta { border-left: 0; }
+.fx-bar.is-bos .fx-formul { color: #767676; }
+.bayi-sheet-wrap:focus, .sp-wrap:focus, .so-wrap:focus, .mg-wrap:focus, .lansman-sheet-wrap:focus, .srp-sheet-wrap:focus, .ozet-wrap:focus { outline: none; }
+table.bayi-sheet td, table.sp-sheet td, table.so-sheet td, table.mg-sheet td, table.lansman-sheet td, table.srp-sheet td, .fx-bar + .ozet-wrap table.ozet-sheet td, table.sp-sheet tr.sp-tot-row th { cursor: cell; }
+table.bayi-sheet .fx-sec, table.sp-sheet .fx-sec, table.so-sheet .fx-sec, table.mg-sheet .fx-sec, table.lansman-sheet .fx-sec, table.srp-sheet .fx-sec, table.ozet-sheet .fx-sec { background-image: linear-gradient(rgba(33,115,70,.16), rgba(33,115,70,.16)); }
+table.bayi-sheet .fx-etkin, table.sp-sheet .fx-etkin, table.so-sheet .fx-etkin, table.mg-sheet .fx-etkin, table.lansman-sheet .fx-etkin, table.srp-sheet .fx-etkin, table.ozet-sheet .fx-etkin, table.sp-sheet td.sp-edit.fx-etkin { outline: 2px solid #217346; outline-offset: -2px; }
+
+/* SİP. ÖZET */
+.grid-wrap:has(.so-iki) { border: none; background: transparent; overflow: visible; max-height: none; }
+.so-iki { display: flex; gap: 14px; align-items: flex-start; }
+.so-wrap { overflow: auto; max-height: calc(100vh - 218px); border: 1px solid #c0c0c0; background: #fff; flex: 1 1 0; min-width: 0; }
+.so-wrap-ay { flex: 0 0 auto; }
+table.so-sheet { border-collapse: separate; border-spacing: 0; font-size: 0.7rem; white-space: nowrap; }
+.so-wrap:not(.so-wrap-ay) table.so-sheet { width: 100%; }
+table.so-sheet th, table.so-sheet td { padding: 4px 5px; border-right: 1px solid #c0c0c0; border-bottom: 1px solid #c0c0c0; text-align: center; }
+table.so-sheet th { position: sticky; top: 0; z-index: 2; background: #c6e0b4; font-weight: 700; }
+table.so-sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.so-sheet td.so-sol, table.so-sheet td.so-urun { text-align: left; }
+table.so-sheet td.so-urun { max-width: 175px; overflow: hidden; text-overflow: ellipsis; }
+table.so-sheet td.so-ay, table.so-sheet td.so-ref { font-weight: 700; }
+table.so-sheet td.so-exw { background: #ffe699; }
+table.so-sheet .so-ayrac { border-left: 3px solid #808080; }
+table.so-sheet tfoot td { font-weight: 700; background: #fff2cc; }
+.so-wrap:not(.so-wrap-ay) table.so-sheet tfoot td { position: sticky; bottom: 0; }
+@media (max-width: 1450px) { .so-iki { flex-direction: column-reverse; } .so-wrap { max-width: 100%; width: 100%; flex: none; } }
+@media (min-width: 1650px) { table.so-sheet td.so-urun { max-width: 290px; } }

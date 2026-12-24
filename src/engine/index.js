@@ -10,7 +10,7 @@ const { computeIndexes } = require('./indexCalc');
 const { buildPriceCalendar, applyLansmanPrices, applyLansmanMins } = require('./pricing');
 const { buildBayiForecasts } = require('./bayiForecast');
 const { buildLansmanPlan } = require('./lansman');
-const { buildSiparis, buildSiparisSalesHistory } = require('./siparis');
+const { buildSiparis, buildSiparisSalesHistory, siparisExtra } = require('./siparis');
 const { buildTotal, buildOzet } = require('./ozetTotal');
 const { prepareCatalogWithStock } = require('./greyStock');
 const { applySipOzetLansman } = require('./lansmanSource');
@@ -86,7 +86,7 @@ function runForecastEngine(inputs, config = {}) {
     inputs.lansman || [],
     inputs.noktalar || [],
     cfg,
-    { pricesByRef, siOverrides: inputs.lansmanSiOverrides || {}, ratioOverrides: inputs.lansmanRatioOverrides || {}, bayiRatioOverrides: inputs.lansmanBayiRatioOverrides || {} }
+    { pricesByRef, siOverrides: inputs.lansmanSiOverrides || {}, ratioOverrides: inputs.lansmanRatioOverrides || {}, bayiRatioOverrides: inputs.lansmanBayiRatioOverrides || {}, bayiKapali: inputs.lansmanBayiKapali || {}, bayiAcik: inputs.lansmanBayiAcik || {} }
   );
 
   const siparis = buildSiparis(
@@ -95,7 +95,7 @@ function runForecastEngine(inputs, config = {}) {
     lansmanPlans,
     inputs.stok || [],
     cfg,
-    { ydKarsilama: inputs.ydKarsilama || {}, exworkByRef: inputs.exworkByRef || {} }
+    siparisExtra(inputs)
   );
 
   // SİPARİŞ sağ bölgesi: ürün bazında aylık SO/SI geçmişi (2025/2026, tüm bayiler)

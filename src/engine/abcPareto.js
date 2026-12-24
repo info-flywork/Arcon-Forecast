@@ -297,7 +297,7 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
     abcByBayi: byBayi,
     abcOverall: overall
   };
-  saveAbcSnapshot(brand, snapshot);
+  if (!cfg.abcKaydetme) saveAbcSnapshot(brand, snapshot);
   const next = addMonths(asOfYear, asOfMonth, ttl);
   return {
     byBayi,
@@ -317,22 +317,7 @@ function resolveAbc(catalog, sales = {}, cfg = {}) {
   };
 }
 
-/**
- * Dönemsel ABC (genel, ciro bazlı): base yılın verilen ay aralığındaki satışlarından.
- * Snapshot'a yazmaz; SİPARİŞ ekranındaki ABC (Ocak–Haziran) / (Temmuz–Aralık) kolonları.
- */
-function computePeriodAbc(catalog, sales = {}, cfg = {}, fromMonth = 1, toMonth = 6) {
-  const year = Number(cfg.baseYear || DEFAULT_CONFIG.baseYear);
-  const inRange = (r) => Number(r.yil) === year && Number(r.aySira) >= fromMonth && Number(r.aySira) <= toMonth;
-  const so = (sales.so2026 || []).filter(inRange);
-  const si = (sales.si2026 || []).filter(inRange);
-  if (!so.length && !si.length) return {};
-  const bayiler = cfg.bayiler || ['BEYMEN', 'SEPHORA', 'SEVİL', 'COMMUNITE', 'DİĞER'];
-  return buildPerBayiAbc(catalog, bayiler, so, si, cfg).overall;
-}
-
 module.exports = {
-  computePeriodAbc,
   assignAbc,
   rankAdet,
   resolveAbc,

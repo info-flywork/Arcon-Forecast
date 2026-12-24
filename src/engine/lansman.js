@@ -65,17 +65,8 @@ function replenishByMonth(v) {
   return out;
 }
 
-function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) {
-  const ratio = cfg.lansmanRatio ?? DEFAULT_CONFIG.lansmanRatio;
-  const replenish = replenishByMonth(cfg.lansmanReplenishRatio ?? DEFAULT_CONFIG.lansmanReplenishRatio ?? 0.1);
-  // Lansman sonrası bayi adetleri yalnızca oranlardan gelir (elle adet girişi kaldırıldı)
-  const siOverrides = {};
-  const ratioOverrides = extra.ratioOverrides || {};
-  const bayiRatioOverrides = extra.bayiRatioOverrides || {};
-  const pricesByRef = extra.pricesByRef || {};
-  const rafMinDefault = cfg.rafMinPerNokta ?? DEFAULT_CONFIG.rafMinPerNokta;
-  const bayiler = cfg.bayiler || BAYILER.filter((b) => b !== 'BOYNER');
-
+/** Bayi → mağaza (nokta) sayısı; lansman adedi bu ağırlıkla bölünür */
+function noktaSayilari(noktalar) {
   const noktaByBayi = {};
   for (const n of noktalar || []) {
     noktaByBayi[n.bayi] = (noktaByBayi[n.bayi] || 0) + (n.noktaSayisi || 1);
@@ -86,6 +77,23 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) 
       noktaByBayi[n.bayi] = n.noktaSayisi;
     }
   }
+  return noktaByBayi;
+}
+
+function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) {
+  const ratio = cfg.lansmanRatio ?? DEFAULT_CONFIG.lansmanRatio;
+  const replenish = replenishByMonth(cfg.lansmanReplenishRatio ?? DEFAULT_CONFIG.lansmanReplenishRatio ?? 0.1);
+  // Lansman sonrası bayi adetleri yalnızca oranlardan gelir (elle adet girişi kaldırıldı)
+  const siOverrides = {};
+  const ratioOverrides = extra.ratioOverrides || {};
+  const bayiRatioOverrides = extra.bayiRatioOverrides || {};
+  const bayiKapali = extra.bayiKapali || {}; // tiki kaldırılan bayiler {ref: {BAYI: true}}
+  const bayiAcik = extra.bayiAcik || {}; // katalogda kapalıyken elle açılan bayiler {ref: {BAYI: true}}
+  const pricesByRef = extra.pricesByRef || {};
+  const rafMinDefault = cfg.rafMinPerNokta ?? DEFAULT_CONFIG.rafMinPerNokta;
+  const bayiler = cfg.bayiler || BAYILER.filter((b) => b !== 'BOYNER');
+
+  const noktaByBayi = noktaSayilari(noktalar);
 
   const lansmanByKey = new Map();
   for (const l of lansmanRows || []) {
@@ -134,14 +142,19 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) 
       else ratioByMonth[m] = replenish[m];
     }
     // Şablon: P = O*$P$8 (0.8) → dağıtılan / depo
+    // Tiki kaldırılan bayiye dağıtım yapılmaz; adet kalan bayilere bölünür
+    const kapali = bayiKapali[key] || {};
+    const acik = bayiAcik[key] || {};
+    const allowedBayiler = bayiler;
+    const eligible = bayiler.filter((b) => (bayiAllowed(product, b) || acik[b]) && !kapali[b]);
     const split = lansmanSplit(adet, ratioByMonth[month]);
-    const distributeTotal = split.distributeTotal;
-    const depoKalan = split.depoKalan;
+    // Hiç bayi seçili değilse dağıtım yok, adedin tamamı depoda kalır
+    const distributeTotal = eligible.length ? split.distributeTotal : 0;
+    const depoKalan = eligible.length ? split.depoKalan : adet;
     const rafMin = (l && l.rafMin) || rafMinDefault;
     const siDisc =
       cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount;
 
-    const eligible = bayiler.filter((b) => bayiAllowed(product, b));
     const weights = {};
     let weightSum = 0;
     for (const b of eligible) {
@@ -205,6 +218,7 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) 
     if (l && l.overrides) {
       for (const [b, v] of Object.entries(l.overrides)) {
         const bu = String(b).toUpperCase();
+        if (kapali[bu]) continue;
         byBayi[bu] = Number(v) || 0;
         for (let m = 1; m <= 12; m++) byBayiMonth[bu][m] = 0;
         byBayiMonth[bu][month] = byBayi[bu];
@@ -279,11 +293,12 @@ function buildLansmanPlan(catalog, lansmanRows, noktalar, cfg = {}, extra = {}) 
       ratioManual,
       ratioByBayi,
       ratioBayiManual,
-      eligible
+      eligible,
+      allowedBayiler
     });
   }
 
   return plans;
 }
 
-module.exports = { buildLansmanPlan, replenishByMonth, parseMonthFromDate, bayiAllowed };
+module.exports = { buildLansmanPlan, noktaSayilari, replenishByMonth, parseMonthFromDate, bayiAllowed };

@@ -1,12 +1,19 @@
 'use strict';
 
 const { mergeLansmanIntoRows } = require('../engine/lansmanMerge');
+const { buildOzet } = require('../engine/ozetTotal');
 
-const { replenishByMonth } = require('../engine/lansman');
+const { replenishByMonth, noktaSayilari } = require('../engine/lansman');
 
 const { isGrey, sortAktifThenGrey } = require('../engine/greyStock');
-const { filterSipOzetLansman } = require('../engine/sipOzetFilter');
+const { sipOzetSatirlari, sipOzetAylik, satirEuro } = require('../engine/sipOzet');
 const { lansmanYearMonth } = require('../engine/pricing');
+const { rptDurumu } = require('../engine/monthLock');
+const { closedThrough } = require('../engine/monthLock');
+const { buildMagazaDagitim } = require('../engine/magazaDagitim');
+const { priceAt } = require('../engine/pricing');
+const { sumYtd } = require('../engine/indexCalc');
+const { isDigerSiOnly, TEMPLATE_CONSTANTS } = require('../engine/formulas');
 const { getSiparisTemplateMeta } = require('../excel/siparisTemplateMeta');
 
 function round(x) {
@@ -19,15 +26,56 @@ function roundMoney(x) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
 }
 
+/** ÖZET; dondurulmuş eski kayıtlarda AKS kırılımı yoksa o an hesaplanır (kayıt değişmez) */
+function ozetOf(result) {
+  const o = result.ozet;
+  if (!o || o.aks) return o;
+  // Eski kayıt (AKS kırılımı yok): lansman T/O da eski hesapla saklanmış, tamamı yeniden kurulur
+  return buildOzet(result.bayiForecasts, result.lansmanPlans, result.pricesByRef);
+}
+
 /** Bayi/TOTAL görünümü: LANSMAN adetleri SI Forecast'a eklenir (anlık). */
 function withLansman(result, rows, bayi) {
   const ytdEnd = (result.config && result.config.ytdEndMonth) || 12;
   return mergeLansmanIntoRows(rows, result.lansmanPlans, bayi, ytdEnd);
 }
 
-function shapeBayiRows(rows) {
+/**
+ * Ürün → { acik, izin }: satıldığı bayiler ve seçilebilecek bayiler (hepsi).
+ * Lansman ürününde açık bayiler planın dağıttığı bayilerdir (katalogdaki BAYİ DURUM + elle seçim).
+ */
+function urunBayileri(result) {
+  const out = new Map();
+  const keyOf = (p) => String((p && (p.referans1 || p.barkod1)) || '').trim();
+  const bayiler = Object.keys(result.bayiForecasts || {});
+  const plan = new Map((result.lansmanPlans || []).map((l) => [keyOf(l.product), l.eligible]));
+  for (const bayi of bayiler) {
+    for (const row of result.bayiForecasts[bayi]) {
+      const key = keyOf(row.product);
+      if (!out.has(key)) out.set(key, { acik: [], izin: bayiler });
+      const lans = plan.get(key);
+      if (!row.bayiKapali && (!lans || lans.includes(bayi))) out.get(key).acik.push(bayi);
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {number} [asOfMonth] — gerçekleşen (2027) verisinin yüklendiği son ay. YTD Actual 2027 ve
+ *   karşılaştırma için aynı ayların forecast toplamı (soFAf / soFcAf …) bu aya kadar toplanır.
+ */
+function shapeBayiRows(rows, asOfMonth, urunBayi, rptMap) {
+  const fyEnd = Math.max(0, Math.min(12, Number(asOfMonth) || 0));
   return (rows || []).map((row) => {
     const months = {};
+    let soAfY = 0;
+    let siAfY = 0;
+    let soAfcY = 0;
+    let siAfcY = 0;
+    let soFAfY = 0;
+    let siFAfY = 0;
+    let soFcAfY = 0;
+    let siFcAfY = 0;
     for (let m = 1; m <= 12; m++) {
       const s = row.months[m] || {};
       months[m] = {
@@ -40,14 +88,33 @@ function shapeBayiRows(rows) {
         soAc: roundMoney(s.soActualCiro),
         soFc: roundMoney(s.soForecastCiro),
         siAc: roundMoney(s.siActualCiro),
-        siFc: roundMoney(s.siForecastCiro)
+        siFc: roundMoney(s.siForecastCiro),
+        // 2027 gerçekleşen ciro (sell-out / sell-in dosyasından)
+        soAfc: roundMoney(s.soActualFyCiro),
+        siAfc: roundMoney(s.siActualFyCiro)
       };
+      if (m <= fyEnd) {
+        soAfY += Number(s.soActualFy) || 0;
+        siAfY += Number(s.siActualFy) || 0;
+        soAfcY += Number(s.soActualFyCiro) || 0;
+        siAfcY += Number(s.siActualFyCiro) || 0;
+        soFAfY += Number(s.soForecast) || 0;
+        siFAfY += Number(s.siForecast) || 0;
+        soFcAfY += Number(s.soForecastCiro) || 0;
+        siFcAfY += Number(s.siForecastCiro) || 0;
+      }
     }
     const y = row.ytd || {};
     const p = row.product || {};
     const durumUp = String(p.durum || '').trim().toLocaleUpperCase('tr-TR');
+    const ub = (urunBayi && urunBayi.get(String(p.referans1 || p.barkod1 || '').trim())) || { acik: [], izin: [] };
     return {
       ref: p.referans1 || p.barkod1 || '',
+      bayiAcik: ub.acik,
+      bayiIzin: ub.izin,
+      rpt: rptOf(rptMap, p).rpt,
+      indexBy: row.indexBy || '',
+      indexAt: row.indexAt || null,
       urun: p.urun || '',
       hier: p.productHierarchy || '',
       durum: p.durum || '',
@@ -73,12 +140,18 @@ function shapeBayiRows(rows) {
       ytd: {
         soA: round(y.soActual),
         soF: round(y.soForecast),
-        soAf: 0,
+        soAf: round(soAfY),
+        soAfc: roundMoney(soAfcY),
+        soFAf: round(soFAfY),
+        soFcAf: roundMoney(soFcAfY),
         soAc: roundMoney(y.soActualCiro),
         soFc: roundMoney(y.soForecastCiro),
         siA: round(y.siActual),
         siF: round(y.siForecast),
-        siAf: 0,
+        siAf: round(siAfY),
+        siAfc: roundMoney(siAfcY),
+        siFAf: round(siFAfY),
+        siFcAf: roundMoney(siFcAfY),
         siAc: roundMoney(y.siActualCiro),
         siFc: roundMoney(y.siForecastCiro)
       },
@@ -87,7 +160,13 @@ function shapeBayiRows(rows) {
   });
 }
 
+/** Ürünün RPT durumu (lansman planı yoksa { rpt: false }) */
+function rptOf(map, p) {
+  return (map && map.get(String((p && (p.referans1 || p.barkod1)) || '').trim())) || { rpt: false, rptAy: null };
+}
+
 function shapeLansman(result) {
+  const rptMap = rptDurumu(result);
   const planByKey = new Map();
   for (const l of result.lansmanPlans || []) {
     const p = l.product || {};
@@ -141,6 +220,8 @@ function shapeLansman(result) {
       lansman: isL,
       tarih: (l && (l.lansmanTarihi || (l.product && l.product.lansmanTarihi))) || p.lansmanTarihi || '',
       ay: (l && l.month) || null,
+      rpt: rptOf(rptMap, p).rpt,
+      rptAy: rptOf(rptMap, p).rptAy,
       // Tarih düzenleme kutusu için YYYY-MM (yıl yoksa forecast yılı)
       tarihYm: (() => {
         const t = (l && (l.lansmanTarihi || (l.product && l.product.lansmanTarihi))) || p.lansmanTarihi || '';
@@ -164,9 +245,15 @@ function shapeLansman(result) {
       ratioByBayi: (l && l.ratioByBayi) || {},
       ratioBayiManual: (l && l.ratioBayiManual) || {},
       eligible: (l && l.eligible) || [],
+      allowedBayiler: (l && (l.allowedBayiler || l.eligible)) || [],
       replenish: replenishByMonth(result.config && result.config.lansmanReplenishRatio != null ? result.config.lansmanReplenishRatio : 0.1),
       totalUnit,
-      totalTo
+      totalTo,
+      // T/O'da kullanılan aylık WHS (buildLansmanPlan ile aynı sıra)
+      whs: l ? Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
+        const pr = (result.pricesByRef || {})[key];
+        return [i + 1, (pr && pr.whs && pr.whs[i + 1]) || Number(p.lansmanWhs) || p.whs2026 || 0];
+      })) : null
     };
   }).filter(Boolean);
 
@@ -201,8 +288,8 @@ function shapeSiparis(result) {
     for (let m = 1; m <= 12; m++) t += Number(arr[m]) || 0;
     return t;
   };
-  const abcH1 = result.abcPeriods && result.abcPeriods.h1;
-  const abcH2 = result.abcPeriods && result.abcPeriods.h2;
+  const urunBayi = urunBayileri(result);
+  const rptMap = rptDurumu(result);
   const rows = list.map((s) => {
     const p = s.product || {};
     const ref = p.referans1 || p.barkod1 || '';
@@ -227,6 +314,8 @@ function shapeSiparis(result) {
         fc: round(fcM && fcM.siForecast != null ? fcM.siForecast : o.needForecast),
         depo: round(depo),
         sip,
+        sipFormul: round(o.siparisFormul != null ? o.siparisFormul : o.siparisAdet),
+        sipElle: !!o.siparisElle,
         sipE: roundMoney(sip * exwork),
         safety,
         safetyE: roundMoney(safety * exwork),
@@ -236,10 +325,12 @@ function shapeSiparis(result) {
         tDepo: round(testerDepo),
         tSip,
         tSipE: roundMoney(tSip * testerExwork),
-        tSafety: 0,
-        tSafetyE: 0,
-        tYd: tSip,
-        tYdE: roundMoney(tSip * testerExwork)
+        tSafety: round(o.safetyTesterAdet || 0),
+        tSafetyE: roundMoney(round(o.safetyTesterAdet || 0) * testerExwork),
+        // YD tester karşılaması da ithalat dosyasından okunur
+        tYd: round(o.ydTesterAdet || 0),
+        tYdSet: o.ydTesterAdet != null,
+        tYdE: roundMoney(round(o.ydTesterAdet || 0) * testerExwork)
       };
       orders[m] = {
         ihtiyac: round(o.needForecast),
@@ -267,6 +358,7 @@ function shapeSiparis(result) {
       durum: p.durum || (isGrey(p) ? 'DELİST' : 'AKTİF'),
       grey: isGrey(p),
       lansman: durum === 'L' || durum === 'LANSMAN',
+      rpt: rptOf(rptMap, p).rpt,
       tarih: (() => {
         const ym = lansmanYearMonth(p.lansmanTarihi);
         return ym.year && ym.month ? AY_ADLARI[ym.month - 1] + ' ' + ym.year : '';
@@ -278,10 +370,8 @@ function shapeSiparis(result) {
       barkod1: p.barkod1 || '',
       barkod2: p.barkod2 || '',
       referans2: p.referans2 || '',
-      bayiDurum: p.bayiDurum || '',
+      bayiAcik: (urunBayi.get(String(ref).trim()) || { acik: [] }).acik,
       abc: p.abc || '',
-      abcH1: (abcH1 && abcH1[ref]) || '',
-      abcH2: (abcH2 && abcH2[ref]) || '',
       exwork: roundMoney(exwork),
       testerExwork: roundMoney(testerExwork),
       testerBarkod1: tpl.testerBarkod1 || '',
@@ -310,7 +400,7 @@ function shapeSiparis(result) {
       orders
     };
   });
-  rows.meta = { soMonths, siMonths, priorYear: py, baseYear: by, ydUploads: result.ydUploads || {} };
+  rows.meta = { soMonths, siMonths, priorYear: py, baseYear: by, horizon: cfg.siparisHorizonMonths || 3, startMonth: cfg.siparisStartMonth || 1, ydUploads: result.ydUploads || {}, stokUpload: result.stokUpload || null };
   return rows;
 }
 
@@ -359,6 +449,62 @@ function shapePricing(result) {
 }
 
 /**
+ * Formül çubuğu: bir ürünün hesabında kullanılan sayılar (bayi bazında fiyat, lansman payı, 2025/2026 satışı, stok).
+ * Hesap motorunun kullandığı kaynaklardan okunur; hiçbir şeyi değiştirmez.
+ */
+function shapeFormul(result, inputs, ref) {
+  const cfg = result.config || {};
+  const key = String(ref || '').trim();
+  const keyOf = (p) => String((p && (p.referans1 || p.barkod1)) || '').trim();
+  const plan = (result.lansmanPlans || []).find((l) => keyOf(l.product) === key);
+  const by = cfg.baseYear || 2026;
+  const ytdEnd = cfg.ytdEndMonth || 12;
+  const aylik = (fn) => { const o = {}; for (let m = 1; m <= 12; m++) o[m] = fn(m); return o; };
+  const bayiler = [];
+  for (const [bayi, rows] of Object.entries(result.bayiForecasts || {})) {
+    const row = rows.find((r) => keyOf(r.product) === key);
+    if (!row) continue;
+    const p = row.product;
+    const bp = (p.bayiPrices && p.bayiPrices[row.bayi || bayi]) || {};
+    const fiyat = aylik((m) => priceAt(result.pricesByRef, key, m, p, row.bayi || bayi));
+    const lans = (map) => aylik((m) => Number(plan && plan[map] && plan[map][bayi] && plan[map][bayi][m]) || 0);
+    const siOnly = isDigerSiOnly(bayi, cfg);
+    const kaynak = inputs && (siOnly ? inputs.indexDataSi : inputs.indexData);
+    const satis = (yil) => (kaynak && kaynak.length ? sumYtd(kaynak, bayi, p, yil, ytdEnd) : null);
+    bayiler.push({
+      bayi,
+      kapali: !!row.bayiKapali,
+      siOnly,
+      psf: aylik((m) => fiyat[m].psf),
+      whs: aylik((m) => fiyat[m].whs),
+      psf0: Number(bp.psf) || Number(p.psf2026) || 0,
+      whs0: Number(bp.whs) || Number(p.whs2026) || 0,
+      soCalc: aylik((m) => !!(row.months[m] && row.months[m].soActualCiroCalc)),
+      siCalc: aylik((m) => !!(row.months[m] && row.months[m].siActualCiroCalc)),
+      lansU: lans('byBayiMonth'),
+      lansTo: lans('byBayiMonthTo'),
+      y26: satis(by),
+      y25: satis(cfg.priorYear || 2025),
+      row: shapeBayiRows(withLansman(result, [row], bayi), cfg.asOfMonth)[0]
+    });
+  }
+  const sip = (result.siparis || []).find((s) => keyOf(s.product) === key);
+  const depo = Number(sip && sip.stok && sip.stok.depoStok) || 0;
+  const lansDepo = Number(plan && plan.depoKalan) || 0;
+  return {
+    ref: key,
+    soD: cfg.soToDiscount != null ? cfg.soToDiscount : TEMPLATE_CONSTANTS.soToDiscount,
+    siD: cfg.siToDiscount != null ? cfg.siToDiscount : TEMPLATE_CONSTANTS.siToDiscount,
+    factor: cfg.soToSiFactor != null ? cfg.soToSiFactor : TEMPLATE_CONSTANTS.soToSiFactor,
+    closed: closedThrough(result),
+    stok: depo - lansDepo,
+    lansDepo,
+    yoldaki: Number(sip && sip.stok && sip.stok.yoldaki) || 0,
+    bayiler
+  };
+}
+
+/**
  * Motor sonucunu ekran arayüzü için JSON'a dönüştürür.
  * @param {object} result
  * @param {{ mode?: 'preview'|'full' }} [opts]
@@ -373,7 +519,7 @@ function shapeForecast(result, opts = {}) {
     return {
       bayiler,
       bayiForecasts: {},
-      ozet: result.ozet,
+      ozet: ozetOf(result),
       lansman: null,
       siparis: null,
       lazy: true
@@ -382,13 +528,13 @@ function shapeForecast(result, opts = {}) {
 
   const bayiForecasts = {};
   for (const bayi of bayiler) {
-    bayiForecasts[bayi] = shapeBayiRows(withLansman(result, result.bayiForecasts[bayi], bayi));
+    bayiForecasts[bayi] = shapeBayiRows(withLansman(result, result.bayiForecasts[bayi], bayi), result.config && result.config.asOfMonth, urunBayileri(result));
   }
 
   return {
     bayiler,
     bayiForecasts,
-    ozet: result.ozet,
+    ozet: ozetOf(result),
     lansman: shapeLansman(result),
     siparis: shapeSiparis(result),
     lazy: false
@@ -400,19 +546,25 @@ function shapeForecast(result, opts = {}) {
  * @param {object} result
  * @param {string} sheet
  */
-function shapeSheet(result, sheet) {
+function shapeSheet(result, sheet, opts = {}) {
   const raw = String(sheet || '');
   const name = raw.toUpperCase();
   const bayiler = Object.keys(result.bayiForecasts || {});
 
   if (name === 'ÖZET' || name === 'OZET') {
-    return { sheet: 'ÖZET', ozet: result.ozet, bayiler };
+    return { sheet: 'ÖZET', ozet: ozetOf(result), bayiler };
   }
   if (name === 'TOTAL') {
-    return { sheet: 'TOTAL', rows: shapeBayiRows(withLansman(result, result.total, null)), bayiler };
+    return { sheet: 'TOTAL', rows: shapeBayiRows(withLansman(result, result.total, null), result.config && result.config.asOfMonth, urunBayileri(result), rptDurumu(result)), bayiler };
+  }
+  if (name === 'MAĞAZA DAĞITIM') {
+    return { sheet: 'MAĞAZA DAĞITIM', magaza: buildMagazaDagitim(result, opts.magazalar), bayiler };
   }
   if (name === 'LANSMAN') {
-    return { sheet: 'LANSMAN', lansman: shapeLansman(result), bayiler };
+    const cfg = result.config || {};
+    // Formül çubuğu: bayi mağaza sayıları ve SI iskontosu
+    const lansmanFx = { nokta: noktaSayilari(opts.noktalar), siD: cfg.siToDiscount != null ? cfg.siToDiscount : 0.03 };
+    return { sheet: 'LANSMAN', lansman: shapeLansman(result), lansmanFx, bayiler };
   }
   if (name === 'SİPARİŞ' || name === 'SIPARIS') {
     const siparis = shapeSiparis(result);
@@ -426,8 +578,8 @@ function shapeSheet(result, sheet) {
     raw === 'SİP. ÖZET' ||
     raw === 'Sipariş özeti'
   ) {
-    // Sadece lansman ürünleri (+ tester / sample)
-    const rows = filterSipOzetLansman((result.raw && result.raw.sipOzet) || [], result.catalog).map((r) => ({
+    const raw = (result.raw && result.raw.sipOzet) || [];
+    const rows = sipOzetSatirlari(raw).map((r) => ({
       faturaAy: r.faturaAy || '',
       ocd: r.ocd || '',
       ref: r.referans || '',
@@ -437,18 +589,18 @@ function shapeSheet(result, sheet) {
       sektor1: r.sektor1 || '',
       exwork: round(r.exwork),
       adet: round(r.adet),
-      euro: round(Number(r.adet) * Number(r.exwork))
+      euro: round(satirEuro(r))
     }));
-    return { sheet: 'SİP. ÖZET', sipOzet: rows };
+    return { sheet: 'SİP. ÖZET', sipOzet: rows, sipOzetAylik: sipOzetAylik(raw, Number(result.config && result.config.forecastYear) || null) };
   }
   if (name === 'SRP,WHS' || name === 'SRP' || raw === 'SRP,WHS') {
     return { sheet: 'SRP,WHS', pricing: shapePricing(result) };
   }
   if (bayiler.includes(sheet) || bayiler.includes(name) || bayiler.includes(raw)) {
     const key = bayiler.includes(sheet) ? sheet : (bayiler.includes(raw) ? raw : name);
-    return { sheet: key, rows: shapeBayiRows(withLansman(result, result.bayiForecasts[key], key)), bayiler };
+    return { sheet: key, rows: shapeBayiRows(withLansman(result, result.bayiForecasts[key], key), result.config && result.config.asOfMonth, urunBayileri(result), rptDurumu(result)), bayiler };
   }
   throw new Error('Sheet bulunamadı: ' + sheet);
 }
 
-module.exports = { shapeForecast, shapeSheet };
+module.exports = { shapeFormul, shapeForecast, shapeSheet, ozetOf, urunBayileri };

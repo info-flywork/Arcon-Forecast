@@ -2,6 +2,14 @@
 
 const { AYLAR } = require('../excel/sheetMaps');
 
+/** Lansman T/O: LANSMAN sheet'indeki tutar (adet × WHS × (1 − SI iskontosu)); şablonda ÖZET de bunu okur */
+function lansmanTutar(l, priceRow, bayi, m) {
+  const to = l.byBayiMonthTo && l.byBayiMonthTo[bayi] && l.byBayiMonthTo[bayi][m];
+  if (to != null) return Number(to) || 0;
+  const p = (priceRow && priceRow.whs && priceRow.whs[m]) || l.product.whs2026 || 0;
+  return (l.byBayiMonth[bayi][m] || 0) * p;
+}
+
 function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
   const bayiler = Object.keys(bayiForecasts || {});
   if (!bayiler.length) return [];
@@ -34,11 +42,13 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
             soActual: 0,
             soForecast: 0,
             soActualFy: 0,
+            soActualFyCiro: 0,
             soActualCiro: 0,
             soForecastCiro: 0,
             siActual: 0,
             siForecast: 0,
             siActualFy: 0,
+            siActualFyCiro: 0,
             siActualCiro: 0,
             siForecastCiro: 0,
             lansmanUnit: 0,
@@ -56,16 +66,23 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
         }
       }
       if (row.index != null) agg.index = row.index;
+      // Index giren: bayiler arasında en son giren
+      if (row.indexAt && (!agg.indexAt || row.indexAt > agg.indexAt)) {
+        agg.indexAt = row.indexAt;
+        agg.indexBy = row.indexBy || '';
+      }
       for (let m = 1; m <= 12; m++) {
         const src = row.months[m] || {};
         agg.months[m].soActual += src.soActual || 0;
         agg.months[m].soForecast += src.soForecast || 0;
         agg.months[m].soActualFy += src.soActualFy || 0;
+        agg.months[m].soActualFyCiro += src.soActualFyCiro || 0;
         agg.months[m].soForecastCiro += src.soForecastCiro || 0;
         agg.months[m].soActualCiro += src.soActualCiro || 0;
         agg.months[m].siActual += src.siActual || 0;
         agg.months[m].siForecast += src.siForecast || 0;
         agg.months[m].siActualFy += src.siActualFy || 0;
+        agg.months[m].siActualFyCiro += src.siActualFyCiro || 0;
         agg.months[m].siForecastCiro += src.siForecastCiro || 0;
         agg.months[m].siActualCiro += src.siActualCiro || 0;
       }
@@ -91,8 +108,7 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
       for (let m = 1; m <= 12; m++) {
         const u = l.byBayiMonth[bayi][m] || 0;
         agg.months[m].lansmanUnit += u;
-        const p = (priceRow && priceRow.whs && priceRow.whs[m]) || l.product.whs2026 || 0;
-        agg.months[m].lansmanCiro += u * p;
+        agg.months[m].lansmanCiro += lansmanTutar(l, priceRow, bayi, m);
       }
     }
   }
@@ -100,10 +116,75 @@ function buildTotal(bayiForecasts, lansmanPlans, pricesByRef) {
   return Array.from(byKey.values());
 }
 
+const AKS_SIRA = ['CİLT', 'CİLT - GÜNEŞ', 'MAKYAJ', 'MAKYAJ - AKSESUAR', 'PARFÜM', 'SAÇ BAKIMI'];
+const AKS_YOK = 'AKS GİRİLMEMİŞ';
+
+function aksOf(product) {
+  return String((product && product.aks) || '').trim().toLocaleUpperCase('tr-TR') || AKS_YOK;
+}
+
 /**
- * ÖZET: bayi × ay SELL-IN / LANSMAN / SELL-OUT (adet + ciro)
+ * ÖZET + AKS kırılımı: genel tablo ve her AKS için aynı yapıda ayrı tablo.
+ * aks: [{ aks, unit, to }] — toplamları genel tabloya eşittir.
  */
 function buildOzet(bayiForecasts, lansmanPlans, pricesByRef) {
+  const ozet = buildOzetTable(bayiForecasts, lansmanPlans, pricesByRef);
+  const names = new Set();
+  for (const rows of Object.values(bayiForecasts || {})) for (const r of rows) names.add(aksOf(r.product));
+  for (const l of lansmanPlans || []) names.add(aksOf(l.product));
+  const sira = (n) => (n === AKS_YOK ? 999 : (AKS_SIRA.indexOf(n) + 1 || 500));
+  ozet.aks = [...names]
+    .sort((a, b) => sira(a) - sira(b) || a.localeCompare(b, 'tr'))
+    .map((aks) => {
+      const part = {};
+      for (const [bayi, rows] of Object.entries(bayiForecasts || {})) part[bayi] = rows.filter((r) => aksOf(r.product) === aks);
+      const plans = (lansmanPlans || []).filter((l) => aksOf(l.product) === aks);
+      return { aks, ...buildOzetTable(part, plans, pricesByRef) };
+    });
+  return ozet;
+}
+
+/** Forecast yılı gerçekleşeni + AKS kırılımı (hedef kıyası için) */
+function buildActuals(bayiForecasts) {
+  const names = new Set();
+  for (const rows of Object.values(bayiForecasts || {})) for (const r of rows) names.add(aksOf(r.product));
+  const out = buildActualsTable(bayiForecasts);
+  out.aks = [...names].map((aks) => {
+    const part = {};
+    for (const [bayi, rows] of Object.entries(bayiForecasts || {})) part[bayi] = rows.filter((r) => aksOf(r.product) === aks);
+    return { aks, ...buildActualsTable(part) };
+  });
+  return out;
+}
+
+/** Gerçekleşen: bayi × ay */
+function buildActualsTable(bayiForecasts) {
+  const bayiler = Object.keys(bayiForecasts || {});
+  const out = { unit: {}, to: {} };
+  for (const name of [...bayiler, 'TOTAL']) {
+    for (const k of ['unit', 'to']) {
+      out[k][name] = { sellIn: {}, sellOut: {} };
+      for (let m = 1; m <= 12; m++) { out[k][name].sellIn[m] = 0; out[k][name].sellOut[m] = 0; }
+    }
+  }
+  for (const bayi of bayiler) {
+    for (const row of bayiForecasts[bayi]) {
+      for (let m = 1; m <= 12; m++) {
+        const mon = row.months[m] || {};
+        for (const name of [bayi, 'TOTAL']) {
+          out.unit[name].sellOut[m] += mon.soActualFy || 0;
+          out.unit[name].sellIn[m] += mon.siActualFy || 0;
+          out.to[name].sellOut[m] += mon.soActualFyCiro || 0;
+          out.to[name].sellIn[m] += mon.siActualFyCiro || 0;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** bayi × ay SELL-IN / LANSMAN / SELL-OUT (adet + ciro) */
+function buildOzetTable(bayiForecasts, lansmanPlans, pricesByRef) {
   const bayiler = Object.keys(bayiForecasts || {});
   const ozet = { unit: {}, to: {} };
 
@@ -137,8 +218,7 @@ function buildOzet(bayiForecasts, lansmanPlans, pricesByRef) {
       for (let m = 1; m <= 12; m++) {
         const u = l.byBayiMonth[bayi][m] || 0;
         ozet.unit[bayi].lansman[m] += u;
-        const p = (priceRow && priceRow.whs && priceRow.whs[m]) || l.product.whs2026 || 0;
-        ozet.to[bayi].lansman[m] += u * p;
+        ozet.to[bayi].lansman[m] += lansmanTutar(l, priceRow, bayi, m);
       }
     }
   }
@@ -166,4 +246,4 @@ function buildOzet(bayiForecasts, lansmanPlans, pricesByRef) {
   return ozet;
 }
 
-module.exports = { buildTotal, buildOzet, AYLAR };
+module.exports = { buildTotal, buildOzet, buildActuals, AYLAR };

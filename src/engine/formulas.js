@@ -171,18 +171,20 @@ function isDigerName(bayi) {
 }
 
 /**
- * İstisna: bazı markalarda DİĞER bayisinden de SO verisi alınır.
- * cfg.digerSoBrands listesinde geçerli marka (cfg.brand) varsa DİĞER
- * normal bayi gibi davranır (SO actual → SO forecast, SI = SO türevi).
- * Liste boşsa (varsayılan) DİĞER her markada SI-only kalır.
+ * DİĞER bayisi (5 ana bayi dışındaki tüm bayiler) varsayılan olarak her markada
+ * normal bayi gibi SO alır: SO actual → SO forecast, SI = SO türevi,
+ * "vs 2025" SO INDEX DATA'dan. (Karar 2026-12-22: DİĞER bayilerden SO verisi geliyor.)
+ * İstisna: cfg.digerSiOnlyBrands listesindeki markalarda DİĞER SI-only kalır
+ * (SI forecast = SI actual × index). Varsayılan liste boş.
+ * Eski job'lardaki digerSoBrands alanı artık dikkate alınmaz.
  */
 function digerTakesSo(cfg = {}) {
   const brand = String(cfg.brand || '').toLocaleUpperCase('tr-TR').trim();
-  if (!brand) return false;
-  const list = (cfg.digerSoBrands || []).map(
-    (b) => String(b || '').toLocaleUpperCase('tr-TR').trim()
-  );
-  return list.includes(brand);
+  const src = Array.isArray(cfg.digerSiOnlyBrands)
+    ? cfg.digerSiOnlyBrands
+    : require('../excel/sheetMaps').DEFAULT_CONFIG.digerSiOnlyBrands || [];
+  const list = src.map((b) => String(b || '').toLocaleUpperCase('tr-TR').trim());
+  return !(brand && list.includes(brand));
 }
 
 /** Verilen bayi + cfg için DİĞER özel davranışı uygulanmalı mı? */

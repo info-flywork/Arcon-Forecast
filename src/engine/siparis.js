@@ -56,6 +56,14 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}, 
   const yd = extra.ydKarsilama || {};
   // Birim fiyat (EXWORK): YD dosyasından gelen fiyat > katalog exwork
   const exworkByRef = extra.exworkByRef || {};
+  // Elle girilen adetler {ay: {ref: adet}}: sipariş formülün önüne geçer, testerin formülü yoktur
+  const manual = extra.siparisManual || {};
+  const tester = extra.testerSiparis || {};
+  const ydTester = extra.ydTester || {};
+  // Safety adetleri elle yazılır (formülü yoktur)
+  const safety = extra.safetySiparis || {};
+  const safetyTester = extra.safetyTester || {};
+  const pick = (map, m, key) => (map[m] && map[m][key] != null ? Number(map[m][key]) : null);
   const horizon = cfg.siparisHorizonMonths ?? DEFAULT_CONFIG.siparisHorizonMonths;
   const startMonth = cfg.siparisStartMonth || 1; // hangi aydan sipariş çalışıldığı
   const bayiler = Object.keys(bayiForecasts || {});
@@ -122,7 +130,9 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}, 
       const depo = stok.depoStok || 0;
       const yoldaki = stok.yoldaki || 0;
       // Gri: sipariş 0 — şablon / operasyon
-      const siparisFc = siparisAdet(needFc, depo, yoldaki, grey);
+      const siparisFormul = siparisAdet(needFc, depo, yoldaki, grey);
+      const elle = grey ? null : pick(manual, orderMonth, key);
+      const siparisFc = elle != null ? elle : siparisFormul;
       const siparisSo = siparisAdet(needSo, depo, yoldaki, grey);
       const giden = needFc;
       const gelen = depo + yoldaki + siparisFc;
@@ -134,12 +144,17 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}, 
         depo,
         yoldaki,
         siparisAdet: siparisFc,
+        siparisFormul,
+        siparisElle: elle != null,
+        testerSiparis: grey ? 0 : pick(tester, orderMonth, key) || 0,
         siparisSalesBased: siparisSo,
         gelen,
         giden,
         karsilamaPct: Number.isFinite(karsilama) ? karsilama : 0,
-        safetyAdet: Math.round(siparisFc * 0.1),
-        ydAdet: yd[orderMonth] && yd[orderMonth][key] != null ? Number(yd[orderMonth][key]) : null
+        safetyAdet: grey ? 0 : pick(safety, orderMonth, key) || 0,
+        safetyTesterAdet: grey ? 0 : pick(safetyTester, orderMonth, key) || 0,
+        ydAdet: pick(yd, orderMonth, key),
+        ydTesterAdet: pick(ydTester, orderMonth, key)
       };
     }
 
@@ -154,4 +169,18 @@ function buildSiparis(catalog, bayiForecasts, lansmanPlans, stokRows, cfg = {}, 
   });
 }
 
-module.exports = { buildSiparis, buildSiparisSalesHistory };
+/** buildSiparis'in elle girilen / dosyadan gelen verileri (job.inputs içinden) */
+function siparisExtra(inputs) {
+  const i = inputs || {};
+  return {
+    ydKarsilama: i.ydKarsilama || {},
+    ydTester: i.ydTester || {},
+    exworkByRef: i.exworkByRef || {},
+    siparisManual: i.siparisManual || {},
+    testerSiparis: i.testerSiparis || {},
+    safetySiparis: i.safetySiparis || {},
+    safetyTester: i.safetyTester || {}
+  };
+}
+
+module.exports = { buildSiparis, buildSiparisSalesHistory, siparisExtra };
